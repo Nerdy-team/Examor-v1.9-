@@ -41,36 +41,47 @@ function Mini({ style, color }: { style: string | null; color: string }) {
   );
 }
 
-// Page layout → Page borders: a border around the whole page, from the designs of pageBorder.ts (plain lines, formal frames, decorative
-// bands), with its colour, thickness and distance from the edge. It goes on every page or on the page in view; every click is saved at
-// once (one undo step), a slider is one step while it is dragged.
-export default function PageBorderInspector({ ctx }: { ctx: Ctx }) {
-  const { t, shell, doc } = ctx;
+// The scope chosen last (in the Templates tab or here): the other one opens on it.
+let lastScope: Scope = "page";
+const useScope = () => {
+  const [scope, set] = useState<Scope>(() => lastScope);
+  return [scope, (s: Scope) => set((lastScope = s))] as const;
+};
+
+// What both panels work on: the page in view, the border of the scope chosen, and how to save it.
+function useBorder(ctx: Ctx) {
+  const { shell, doc } = ctx;
   const index = Math.max(0, doc.pages.findIndex((p) => p.id === ctx.activePageId));
   const page = doc.pages[index];
-  const [scope, setScope] = useState<Scope>("page");
-  if (!page) return null;
-
-  const border = page.border;
-  const pageId = scope === "all" ? null : page.id;
+  const [scope, setScope] = useScope();
+  const border = page?.border;
+  const pageId = scope === "all" || !page ? null : page.id;
   const save = (next: PageBorder | undefined, key?: string) => shell.setPageBorder(pageId, next, key ? `page-border-${key}-${pageId ?? "all"}` : undefined);
   const patch = (p: Partial<PageBorder>, key?: string) => save({ ...(border ?? DEFAULT_BORDER), ...p }, key);
-  const color = border?.color ?? DEFAULT_BORDER.color;
-  const slider = "w-full accent-indigo-600";
+  return { index, page, scope, setScope, border, save, patch, color: border?.color ?? DEFAULT_BORDER.color };
+}
 
+function ScopeSwitch({ ctx, scope, index, onChange }: { ctx: Ctx; scope: Scope; index: number; onChange: (s: Scope) => void }) {
+  const { t } = ctx;
   return (
-    <div className="flex flex-col gap-5">
-      <Segmented
-        value={scope}
-        options={[
-          { value: "all", label: t("Whole document") },
-          { value: "page", label: t("This page ({n})", { n: index + 1 }) },
-        ]}
-        onChange={setScope}
-      />
+    <Segmented
+      value={scope}
+      options={[
+        { value: "all", label: t("Whole document") },
+        { value: "page", label: t("This page ({n})", { n: index + 1 }) },
+      ]}
+      onChange={onChange}
+    />
+  );
+}
 
+// "None" and every design, by family (`onPick`: null = no border).
+function Designs({ ctx, border, color, onPick }: { ctx: Ctx; border: PageBorder | undefined; color: string; onPick: (style: string | null) => void }) {
+  const { t } = ctx;
+  return (
+    <>
       <div className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-2">
-        <button type="button" aria-pressed={!border} data-border="none" onClick={() => save(undefined)} className={card(!border)}>
+        <button type="button" aria-pressed={!border} data-border="none" onClick={() => onPick(null)} className={card(!border)}>
           <Mini style={null} color={color} />
           <span className="truncate text-center">{t("None")}</span>
         </button>
@@ -83,7 +94,7 @@ export default function PageBorderInspector({ ctx }: { ctx: Ctx }) {
             {group.styles.map((s) => {
               const on = border?.style === s.id;
               return (
-                <button key={s.id} type="button" aria-pressed={on} data-border={s.id} onClick={() => patch({ style: s.id })} className={card(on)}>
+                <button key={s.id} type="button" aria-pressed={on} data-border={s.id} onClick={() => onPick(s.id)} className={card(on)}>
                   <Mini style={s.id} color={color} />
                   <span className="truncate text-center">{t(s.name)}</span>
                 </button>
@@ -92,6 +103,45 @@ export default function PageBorderInspector({ ctx }: { ctx: Ctx }) {
           </div>
         </section>
       ))}
+    </>
+  );
+}
+
+// The Templates tab of Page borders: the designs; picking one puts it on (the scope chosen) and `onPicked` goes on to the settings.
+export function PageBorderTemplates({ ctx, onPicked }: { ctx: Ctx; onPicked: () => void }) {
+  const { index, page, scope, setScope, border, save, patch, color } = useBorder(ctx);
+  if (!page) return null;
+  return (
+    <div className="flex flex-col gap-5">
+      <ScopeSwitch ctx={ctx} scope={scope} index={index} onChange={setScope} />
+      <Designs
+        ctx={ctx}
+        border={border}
+        color={color}
+        onPick={(style) => {
+          if (style) patch({ style });
+          else save(undefined);
+          onPicked();
+        }}
+      />
+    </div>
+  );
+}
+
+// Page layout → Page borders: a border around the whole page, from the designs of pageBorder.ts (plain lines, formal frames, decorative
+// bands), with its colour, thickness and distance from the edge. It goes on every page or on the page in view; every click is saved at
+// once (one undo step), a slider is one step while it is dragged.
+export default function PageBorderInspector({ ctx }: { ctx: Ctx }) {
+  const { t } = ctx;
+  const { index, page, scope, setScope, border, save, patch, color } = useBorder(ctx);
+  if (!page) return null;
+  const slider = "w-full accent-indigo-600";
+
+  return (
+    <div className="flex flex-col gap-5">
+      <ScopeSwitch ctx={ctx} scope={scope} index={index} onChange={setScope} />
+
+      <Designs ctx={ctx} border={border} color={color} onPick={(style) => (style ? patch({ style }) : save(undefined))} />
 
       {border && (
         <div className="flex flex-col gap-4 rounded-2xl bg-subtle p-3.5" data-testid="border-settings">

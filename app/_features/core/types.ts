@@ -23,7 +23,11 @@ import type { Tone } from '@/app/_components/ToolTile';
 import type { CanvasTool } from '@/app/_components/workspace/ToolRail';
 import type { OpenedTarget } from '@/app/_components/math-keyboard/FloatingKeyboard';
 
-export type RightTab = 'properties' | 'library';
+// The right panel's tabs: the models of the feature chosen in the left panel, and the properties of what is selected.
+export type RightTab = 'templates' | 'properties';
+
+// The items of the far-left rail: each opens its panel on the left.
+export type RailId = 'correction' | 'fields' | 'content' | 'shapes' | 'page' | 'lab' | 'library' | 'find';
 
 // The full-screen Studios: molecule (the generator), molecule-lab (drawing by hand), and the graph paper, table, chart, circuit,
 // probability and image Studios.
@@ -149,6 +153,13 @@ export type Shell = {
   setQuery: (query: string) => void;
   rightTab: RightTab;
   setRightTab: (tab: RightTab) => void;
+  // The rail item whose panel the left panel shows. Choosing one opens the left panel; the one open again closes it.
+  rail: RailId;
+  setRail: (id: RailId) => void;
+  // The feature chosen in the left panel whose models the Templates tab shows (null: none chosen yet, the tab is hidden).
+  // `showTemplates` chooses it and opens the right panel on that tab.
+  templatesFor: string | null;
+  showTemplates: (featureId: string) => void;
   library: { kind: AssetKind | 'all'; n: number };
   userAssets: Asset[];
   importImage: (addToPage: boolean) => void;
@@ -260,6 +271,7 @@ export type Group = {
   menuAlignEnd?: boolean;
   className?: string;
   indicator?: 'knob' | 'line'; // a knob (segmented control) or a line (tabs) that slides to the pressed feature
+  slot?: string; // drawn in this named place of the screen (a SlotTarget, app/_components/slots.tsx) instead of in its bar
 };
 
 // A top-level section of the left navigation (Home, Insert, Design, Page layout). Plain data.
@@ -312,6 +324,8 @@ export type BarCollapse = {
   show: string; // toggle tooltip while closed
   hotkey?: string; // e.g. "Ctrl+[": handled by the shell, shown in the tooltips
   strip?: Feature[]; // drawn in the thin strip while closed (shortcuts that reopen the panel)
+  closedWidth?: number; // px while closed (default: the 32px strip); 0 = gone altogether
+  edgeTab?: boolean; // the tab on its edge that opens / closes it (default true)
 };
 
 // An ordered list of groups (plus one-off features) at a position.

@@ -70,15 +70,16 @@ export default function CollapsibleBar({ bar, collapse, ctx, children }: { bar: 
   };
 
   const shown = open && !drag?.closing;
+  const closedWidth = collapse.closedWidth ?? STRIP_WIDTH;
   return (
     <aside
       aria-label={t(collapse.label)}
       data-bar={bar.id}
       data-open={open}
       className={`group/edge relative shrink-0 ${drag ? "" : "transition-[width] duration-200 ease-out motion-reduce:transition-none"}`}
-      style={{ width: shown ? width : STRIP_WIDTH }}
+      style={{ width: shown ? width : closedWidth }}
     >
-      <div className={`absolute inset-0 overflow-hidden border-line bg-surface ${side === "start" ? "border-e" : "border-s"}`}>
+      <div className={`absolute inset-0 overflow-hidden border-line bg-surface ${shown || closedWidth ? (side === "start" ? "border-e" : "border-s") : ""}`}>
         {/* Anchored to the inner edge, so it moves with it */}
         <div
           id={contentId}
@@ -130,14 +131,14 @@ export default function CollapsibleBar({ bar, collapse, ctx, children }: { bar: 
         </div>
       )}
 
-      <PanelToggle
+      {collapse.edgeTab !== false && <PanelToggle
         side={side}
         open={open}
         dir={dir}
         title={hint(open ? collapse.hide : collapse.show)}
         controls={contentId}
         onToggle={() => shell.toggleBar(bar.id)}
-      />
+      />}
     </aside>
   );
 }

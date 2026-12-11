@@ -18,9 +18,10 @@ import {
   type ISectionOptions,
   type ParagraphChild,
 } from "docx";
-import { blankAnswers, blankExam, blankKey, blockFonts, blockLang, DEFAULT_ACCENT, partLabel, tableColumnWidths, textSpec, type Fonts } from "./blockLayout";
-import { isQuestion, questionNumbers } from "./blocks";
-import { isRtl, optionLabel, words } from "./i18n";
+import { blankAnswers, blankExam, blankKey, blockFonts, blockLang, partLabel, tableColumnWidths, textSpec, type Fonts } from "./blockLayout";
+import { isQuestion, questionNumbers, titleAutos } from "./blocks";
+import { decorAccent, lighten, shade, shownHeadingText, twoDigits } from "./headingDesigns";
+import { isRtl, words } from "./i18n";
 import { drawInlineMath, EX_EM, inlineMathUrl, type InlineMath } from "./inlineMath";
 import { PAGE_MARGIN } from "./a4";
 import { getPageMm } from "./pageFormats";
@@ -29,7 +30,12 @@ import { fixOrder, shuffled } from "./shuffle";
 import { displayGrid } from "./table/display";
 import { cellLook, isCovered, isFixedTable, mergeAt, tableMirrored } from "./table/model";
 import { docParagraphs, textboxDoc } from "./textboxDoc";
-import type { Block, ExamDoc, HeaderBlock, QuestionBlock, TableBlock, ViewMode } from "./types";
+import { BOXED_LOOKS, mcqLook, mcqOptionText } from "./mcqLooks";
+import { chainLetter, orderLook } from "./orderLooks";
+import { linkedLetters, matchLook, matchSides, rightLetter } from "./match";
+import { classifyLook, classifyWords, wordNumbers } from "./classifyLooks";
+import { TITLED_COLOR, bandFill, bandOf, titledColor } from "./titledBox";
+import type { Block, ExamDoc, HeaderBlock, HeadingDecor, QuestionBlock, TableBlock, ViewMode } from "./types";
 
 // The exam as a Word document that can be edited: its questions, texts, header and tables as Word text and tables, in the order they
 // are read on the pages (a page break between pages); what is drawn (pictures, shapes, graphs, formulas, a table with drawings on it)
@@ -269,13 +275,21 @@ class Writer {
   // "3. The question (2 pts)"
   private title(b: QuestionBlock, n: number, F: Fonts) {
     const pts = b.points > 0 && !F.hidePoints ? ` ${words(F.lang).pts(b.points)}` : "";
-    this.out.push(this.para([...this.runs(`${n}. `, this.titleBase(F)), ...this.runs(b.text, this.titleBase(F)), ...this.runs(pts, this.titleBase(F))], { before: 10, after: 4, keepNext: true }));
+    // (the Titled box style: the question line on the band's colour, in a line of the style's colour)
+    const titled = b.boxStyle === "titled" ? { fill: hex(bandOf(b.boxColor)) ?? "E8E8E8", lines: { sides: ["top", "bottom", "start", "end"] as ("top" | "bottom" | "start" | "end")[], color: hex(b.boxColor ?? TITLED_COLOR) ?? "A3A3A3", size: 6 } } : {};
+    this.out.push(this.para([...this.runs(`${n}. `, this.titleBase(F)), ...this.runs(b.text, this.titleBase(F)), ...this.runs(pts, this.titleBase(F))], { before: 10, after: 4, keepNext: true, ...titled }));
   }
 
   private bank(items: string[], seed: string, F: Fonts) {
     const clean = items.map((w) => plainText(w).trim()).filter(Boolean);
     if (!clean.length) return;
-    this.out.push(this.grid([[{ children: [this.para(this.runs(shuffled(clean, seed).join("  /  "), this.bodyBase(F)), { align: "center", after: 0 })] }]], { borders: true }));
+    this.bankText(shuffled(clean, seed).join("  /  "), F);
+  }
+
+  // a framed box of words, as given
+  private bankText(text: string, F: Fonts) {
+    if (!text) return;
+    this.out.push(this.grid([[{ children: [this.para(this.runs(text, this.bodyBase(F)), { align: "center", after: 0 })] }]], { borders: true }));
     this.out.push(this.para([], { after: 2 }));
   }
 
@@ -289,17 +303,37 @@ class Writer {
       case "mcq": {
         const cols = Math.max(1, Math.min(4, Math.round(b.columns ?? 1)));
         const right = new Set(b.multi ? (b.corrects ?? []) : [b.correct]);
-        const cells = b.options.map((o, i) => {
-          const hit = this.key && right.has(i);
-          const mark = b.multi ? (hit ? "☑" : "☐") : hit ? "●" : "○";
-          const base = hit ? { ...body, color: this.keyColor, bold: true } : body;
-          return { children: [this.para([...this.runs(`${mark}  ${optionLabel(i, F.lang)})  `, base), ...this.runs(o, base)], { after: 0 })] };
+        const look = mcqLook(b);
+        const hitOf = (i: number) => this.key && right.has(i);
+        const baseOf = (i: number) => (hitOf(i) ? { ...body, color: this.keyColor, bold: true } : body);
+        // (the mark the student fills, in the words of a Word file)
+        const markOf = (i: number) => {
+          const hit = hitOf(i);
+          if (look === "xbox" || look === "xend") return hit ? "☒" : "☐";
+          if (look === "brackets") return hit ? "(×)" : "(  )";
+          if (look === "simple") return b.multi ? (hit ? "☑" : "☐") : hit ? "●" : "○";
+          return "";
+        };
+        const words = (i: number) => this.runs(mcqOptionText(b, i, b.options[i], F.lang), baseOf(i));
+        if (look === "inline") {
+          const runs = b.options.flatMap((_, i) => [...(i ? this.runs("  /  ", body) : []), ...words(i)]);
+          this.out.push(this.para(runs, { after: 4 }));
+          break;
+        }
+        const boxed = BOXED_LOOKS.includes(look) || look === "table";
+        const cells = b.options.map((_, i) => {
+          const mark = markOf(i);
+          const runs = look === "xend" ? [...words(i), ...this.runs(`  ${mark}`, baseOf(i))] : [...(mark ? this.runs(`${mark}  `, baseOf(i)) : []), ...words(i)];
+          return { children: [this.para(runs, { after: 0, ...(boxed ? { align: "center" as const } : {}) })], valign: "middle" as const };
         });
         const rows: (typeof cells)[] = [];
-        for (let i = 0; i < cells.length; i += cols) rows.push(cells.slice(i, i + cols));
-        const last = rows[rows.length - 1];
-        while (last && last.length < cols) last.push({ children: [] });
-        if (rows.length) this.out.push(this.grid(rows, { borders: false, widths: Array(cols).fill(this.width / cols) }));
+        for (let i = 0; i < cells.length; i += cols) {
+          rows.push(cells.slice(i, i + cols));
+          // the table look: a row of empty cells under the options, for the cross
+          if (look === "table") rows.push(cells.slice(i, i + cols).map((_, k) => ({ children: hitOf(i + k) ? [this.para(this.runs("×", baseOf(i + k)), { after: 0, align: "center" })] : [], valign: "middle" as const })));
+        }
+        for (const row of rows) while (row.length < cols) row.push({ children: [], valign: "middle" });
+        if (rows.length) this.out.push(this.grid(rows, { borders: boxed, widths: Array(cols).fill(this.width / cols) }));
         break;
       }
       case "truefalse": {
@@ -329,39 +363,145 @@ class Writer {
         }
         break;
       case "match": {
-        const order = fixOrder(b.order, b.pairs.length);
+        const s = matchSides(b);
+        const order = fixOrder(b.order, s.right.length);
+        const look = matchLook(b);
+        const keyRun = { ...ans, bold: true };
+        const dots = look === "dots" || look === "cards";
         const col = (this.width - 100) / 2;
-        const rows = b.pairs.map((p, r) => {
-          const to = order.indexOf(r); // (the row where this pair's right item is printed)
-          const link = this.key ? `  → ${String.fromCharCode(97 + to)}` : "";
+        // the two columns side by side (the shorter one leaves its last rows empty); the key writes the letters after a left item
+        const rows = Array.from({ length: Math.max(s.left.length, s.right.length) }, (_, r) => {
+          const l = s.left[r];
+          const letters = l !== undefined ? linkedLetters(b, r) : "";
+          const leftRuns =
+            l === undefined
+              ? []
+              : [...this.runs(`${r + 1}. ${l}`, body), ...(dots ? this.runs("  •", body) : []), ...(look === "box" ? this.runs(this.key ? `  [ ${letters} ]` : "  [     ]", this.key ? keyRun : body) : []), ...(this.key && dots && letters ? this.runs(`  → ${letters}`, keyRun) : [])];
+          const rv = order[r] !== undefined ? s.right[order[r]] : undefined;
+          const rightRuns = rv === undefined ? [] : this.runs(`${dots ? "•  " : ""}${rightLetter(r)}. ${rv}`, body);
           return [
-            { children: [this.para([...this.runs(`${r + 1}. ${p.left}  •`, body), ...this.runs(link, { ...ans, bold: true })], { after: 0, align: "end" })], width: col },
+            { children: [this.para(leftRuns, { after: 0, align: "end" })], width: col },
             { children: [], width: 100 },
-            { children: [this.para(this.runs(`•  ${String.fromCharCode(97 + r)}. ${b.pairs[order[r]]?.right ?? ""}`, body), { after: 0 })], width: col },
+            { children: [this.para(rightRuns, { after: 0 })], width: col },
           ];
         });
-        this.out.push(this.grid(rows, { borders: false, widths: [col, 100, col] }));
+        this.out.push(this.grid(rows, { borders: look === "cards", widths: [col, 100, col] }));
+        if (look === "table" && s.left.length) {
+          const n = s.left.length;
+          const heads = s.left.map((_, l) => ({ children: [this.para(this.runs(String(l + 1), { ...body, bold: true }), { align: "center", after: 0 })], fill: "F3F4F6" }));
+          const cells = s.left.map((_, l) => ({ children: this.key ? [this.para(this.runs(linkedLetters(b, l), keyRun), { align: "center", after: 0 })] : [] }));
+          this.out.push(this.grid([heads, cells], { borders: true, widths: Array(n).fill(Math.min(this.width / n, 1000)) }));
+        } else if (look === "grid" && s.left.length && s.right.length) {
+          const cell = 400;
+          const head = [{ children: [], fill: "F3F4F6" }, ...order.map((_, k) => ({ children: [this.para(this.runs(rightLetter(k), { ...body, bold: true }), { align: "center", after: 0 })], fill: "F3F4F6" }))];
+          const lines = s.left.map((_, l) => [
+            { children: [this.para(this.runs(String(l + 1), { ...body, bold: true }), { align: "center", after: 0 })], fill: "F3F4F6" },
+            ...order.map((r) => ({ children: this.key && s.links.some(([x, y]) => x === l && y === r) ? [this.para(this.runs("×", keyRun), { align: "center", after: 0 })] : [], fill: "FFFFFF" })),
+          ]);
+          this.out.push(this.grid([head, ...lines], { borders: true, widths: Array(order.length + 1).fill(cell) }));
+        } else if (look === "line" && s.left.length) {
+          const arrow = F.rtl ? "←" : "→";
+          const runs = s.left.flatMap((_, l) => [...this.runs(`${l ? "     " : ""}${l + 1} ${arrow} `, body), ...this.runs(this.key ? linkedLetters(b, l) || "……" : "……", this.key ? keyRun : body)]);
+          this.out.push(this.para(runs, { after: 4 }));
+        }
         break;
       }
       case "order": {
         const order = fixOrder(b.order, b.items.length);
-        if (b.style === "sentence") {
-          this.text(order.map((i) => b.items[i]).join("  /  "), body);
+        const look = orderLook(b);
+        const keyRun = { ...ans, bold: true };
+        if (look === "slashes" || look === "tiles") {
+          if (look === "tiles") {
+            // the words in the bordered cells of a table, up to 6 a row
+            const per = Math.max(1, Math.min(6, order.length));
+            const rows = [];
+            for (let i = 0; i < order.length; i += per) {
+              const row = order.slice(i, i + per).map((k) => ({ children: [this.para(this.runs(b.items[k] ?? "", body), { align: "center", after: 0 })], fill: "F9FAFB", valign: "middle" as const }));
+              while (row.length < per) row.push({ children: [], fill: "FFFFFF", valign: "middle" });
+              rows.push(row);
+            }
+            if (rows.length) this.out.push(this.grid(rows, { borders: true, widths: Array(per).fill(this.width / per) }));
+          } else this.text(order.map((i) => b.items[i]).join("  /  "), body);
           this.answerLines(1, "dotted", b.items.join(" "), F);
-        } else
-          for (const i of order) {
-            const rank = this.key ? `[${i + 1}]` : "[   ]";
-            this.out.push(this.para([...this.runs(`${rank}  `, this.key ? { ...ans, bold: true } : body), ...this.runs(b.items[i] ?? "", body)], { after: 2 }));
+          break;
+        }
+        if (look === "table") {
+          // the items in cells, up to 4 a row, an empty row under them for the ranks
+          const cols = Math.max(1, Math.min(4, order.length));
+          const rows = [];
+          for (let i = 0; i < order.length; i += cols) {
+            const part = order.slice(i, i + cols);
+            const items = part.map((k) => ({ children: [this.para(this.runs(b.items[k] ?? "", body), { align: "center", after: 0 })], valign: "middle" as const }));
+            const ranks = part.map((k) => ({ children: this.key ? [this.para(this.runs(String(k + 1), keyRun), { align: "center", after: 0 })] : [], valign: "middle" as const }));
+            for (const row of [items, ranks]) while (row.length < cols) row.push({ children: [], valign: "middle" });
+            rows.push(items, ranks);
           }
+          if (rows.length) this.out.push(this.grid(rows, { borders: true, widths: Array(cols).fill(this.width / cols) }));
+          break;
+        }
+        // (the place of the rank, in the words of a Word file; the key writes the rank in it)
+        const rankOf = (i: number) => {
+          const r = String(i + 1);
+          switch (look) {
+            case "circle":
+              return this.key ? (i < 20 ? String.fromCharCode(0x2460 + i) : `(${r})`) : "◯";
+            case "brackets":
+              return this.key ? `( ${r} )` : "(     )";
+            case "dots":
+              return this.key ? `  ${r}  ` : "……";
+            default:
+              return this.key ? `[${r}]` : "[   ]";
+          }
+        };
+        order.forEach((i, r) => {
+          const item = this.runs(b.items[i] ?? "", body);
+          const rank = this.runs(rankOf(i), this.key ? keyRun : body);
+          const runs = look === "chain" ? [...this.runs(`${chainLetter(r, F.lang)})  `, { ...body, bold: true }), ...item] : look === "boxEnd" ? [...item, ...this.runs("  ……  ", body), ...rank] : [...rank, ...this.runs("  ", body), ...item];
+          this.out.push(this.para(runs, { after: 2 }));
+        });
+        if (look === "chain" && order.length) {
+          // a box for each place in the right order, arrows between them; the key writes the letters
+          const arrow = F.rtl ? "  ←  " : "  →  ";
+          const runs = order.flatMap((_, k) => [...(k ? this.runs(arrow, body) : []), ...this.runs(this.key ? `[ ${chainLetter(order.indexOf(k), F.lang)} ]` : "[    ]", this.key ? keyRun : body)]);
+          this.out.push(this.para(runs, { after: 4 }));
+        }
         break;
       }
       case "classify": {
-        if (!b.hideBank) this.bank(b.groups.flatMap((g) => g.items), b.id, F);
+        const look = classifyLook(b);
+        const words = classifyWords(b);
         const cols = Math.max(1, b.groups.length);
         const rowCount = Math.max(1, ...b.groups.map((g) => g.items.length));
-        const head = b.groups.map((g) => ({ children: [this.para(this.runs(g.name, { ...body, bold: true }), { align: "center", after: 0 })], fill: "F3F4F6" }));
-        const rows = Array.from({ length: rowCount }, (_, r) => b.groups.map((g) => ({ children: [this.para(this.key && g.items[r] ? this.runs(g.items[r], ans) : [], { after: 0 })] })));
-        this.out.push(this.grid([head, ...rows], { borders: true, widths: Array(cols).fill(this.width / cols) }));
+        const boldRun = { ...body, bold: true };
+        const head = b.groups.map((g) => ({ children: [this.para(this.runs(g.name, boldRun), { align: "center", after: 0 })], fill: "F3F4F6" }));
+        if ((look === "table" || look === "boxes") && !b.hideBank) this.bank([...b.groups.flatMap((g) => g.items), ...(b.extra ?? [])], b.id, F);
+        if (look === "table" || look === "boxes") {
+          // (the boxes: a table too, its rows a little taller, in Word)
+          const rows = Array.from({ length: look === "boxes" ? Math.max(2, rowCount) : rowCount }, (_, r) => b.groups.map((g) => ({ children: [this.para(this.key && g.items[r] ? this.runs(g.items[r], ans) : [], { after: 0, ...(look === "boxes" ? { align: "center" as const } : {}) })] })));
+          this.out.push(this.grid([head, ...rows], { borders: true, widths: Array(cols).fill(this.width / cols) }));
+        } else if (look === "tick") {
+          const wordW = this.width * 0.42;
+          const colW = (this.width - wordW) / cols;
+          const top = [{ children: [], fill: "F3F4F6" }, ...head];
+          const rows = words.map((w, k) => [{ children: [this.para(this.runs(`${k + 1}. ${w.text}`, body), { after: 0 })] }, ...b.groups.map((_, c) => ({ children: this.key && w.g === c ? [this.para(this.runs("×", { ...ans, bold: true }), { align: "center", after: 0 })] : [] }))]);
+          this.out.push(this.grid([top, ...rows], { borders: true, widths: [wordW, ...Array(cols).fill(colW)] }));
+        } else if (look === "numbers") {
+          this.bankText(words.map((w, k) => `${k + 1}. ${w.text}`).join("     "), F);
+          for (const [c, g] of b.groups.entries()) this.out.push(this.para([...this.runs(`${plainText(g.name)} : `, boldRun), ...this.runs(this.key ? wordNumbers(b, c) : "……………………………………", this.key ? { ...ans, bold: true } : body)], { after: 4 }));
+        } else if (look === "link") {
+          const col = (this.width - 100) / 2;
+          const n = Math.max(words.length, b.groups.length);
+          const rows = Array.from({ length: n }, (_, r) => [
+            { children: [this.para(words[r] ? [...this.runs(`${words[r].text}  •`, body), ...(this.key ? this.runs(`  → ${plainText(b.groups[words[r].g]?.name ?? "")}`, { ...ans, bold: true }) : [])] : [], { after: 0, align: "end" })], width: col },
+            { children: [], width: 100 },
+            { children: [this.para(b.groups[r] ? this.runs(`•  ${b.groups[r].name}`, boldRun) : [], { after: 0 })], width: col },
+          ]);
+          this.out.push(this.grid(rows, { borders: false, widths: [col, 100, col] }));
+        } else {
+          this.out.push(this.para(b.groups.flatMap((g, c) => [...(c ? this.runs("   /   ", body) : []), ...this.runs(g.name, boldRun)]), { after: 4 }));
+          const arrow = F.rtl ? "←" : "→";
+          for (const w of words) this.out.push(this.para([...this.runs(`${w.text} ${arrow} `, body), ...this.runs(this.key ? plainText(b.groups[w.g]?.name ?? "") : "……………………", this.key ? { ...ans, bold: true } : body)], { after: 2 }));
+        }
         break;
       }
     }
@@ -440,11 +580,28 @@ class Writer {
     const align = b.align ?? (b.style === "title" ? "center" : undefined);
     const gap = b.style === "body" ? 2 : 6;
     // its decoration: a band or a pill of colour (the text on it as drawn), a line under it or at its start, a frame
-    const accent = hex(b.accent ?? DEFAULT_ACCENT) ?? "4F46E5";
+    const color = decorAccent(b);
+    const accent = hex(color) ?? "4F46E5";
     const decor = b.decor ?? "plain";
+    // (the Task title templates, as near as Word goes: a colour behind the words, a frame, a line, a mark before / after them)
+    const auto = b.style === "body" ? undefined : titleAutos(this.doc.blocks, this.doc.pages).get(b.id);
+    const marks: Partial<Record<HeadingDecor, [string, string]>> = {
+      arrow: [this.rtl ? "◀ " : "▶ ", ""],
+      target: ["◉ ", ""],
+      ornament: ["❧ ", " ☙"],
+      numbox: ["", `  ${twoDigits(auto?.number ?? 1, this.doc.meta.lang)}`],
+    };
+    const [before, after] = marks[decor] ?? ["", ""];
+    const text = b.style === "body" ? b.text : shownHeadingText(b, this.doc.meta.lang, this.doc.meta.hidePoints, auto);
     const look: Parameters<Writer["para"]>[1] =
-      decor === "band" || decor === "pill"
+      decor === "band" || decor === "pill" || decor === "button"
         ? { fill: accent }
+        : decor === "numbox"
+          ? { fill: hex(lighten(color, 0.84)) }
+          : decor === "scroll"
+            ? { fill: hex(lighten(color, 0.6)), lines: { sides: ["top", "bottom", "start", "end"], color: hex(shade(color, 0.55)) ?? accent, size: 12 } }
+            : decor === "thinline"
+              ? { lines: { sides: ["bottom"], color: accent, size: 4 } }
         : decor === "underline" || decor === "rule"
           ? { lines: { sides: ["bottom"], color: accent, size: decor === "rule" ? 8 : 18 } }
           : decor === "bar"
@@ -452,14 +609,38 @@ class Writer {
             : decor === "boxed"
               ? { lines: { sides: ["top", "bottom", "start", "end"], color: accent, size: 8 } }
               : {};
-    for (const line of b.text.split("\n")) this.out.push(this.para(this.runs(line, base), { align, before: gap, after: gap, keepNext: b.style !== "body", ...look }));
+    const lines = text.split("\n");
+    lines.forEach((line, i) => {
+      const runs = this.runs(`${i === 0 ? before : ""}${line}${i === lines.length - 1 ? after : ""}`, base);
+      this.out.push(this.para(runs, { align, before: gap, after: gap, keepNext: b.style !== "body", ...look }));
+    });
   }
 
   textbox(b: Block & { type: "textbox" }) {
     const size = this.doc.meta.fontSize ?? 14;
-    const paras = docParagraphs(textboxDoc(b)).map((p) =>
-      this.para(this.runs(p.runs, { size }), { align: p.align ?? b.align, before: p.spaceBefore, after: p.spaceAfter, indent: p.indent * 24 }),
+    const paras = docParagraphs(textboxDoc(b)).map((p, i) =>
+      this.para(this.runs(p.runs, { size, bold: b.look === "titled" && i === 0 }), { align: p.align ?? b.align, before: p.spaceBefore, after: p.spaceAfter, indent: p.indent * 24 }),
     );
+    // A titled box: a table of two rows, the question on the band's colour, the context under it.
+    if (b.look === "titled") {
+      const line = hex(titledColor(b)) ?? "A3A3A3";
+      const bd: IBorderOptions = { style: BorderStyle.SINGLE, size: Math.max(2, Math.round((b.borderWidth ?? 1) * 6)), color: line };
+      const margins = { top: 80, bottom: 80, left: 120, right: 120 };
+      const fill = hex(b.background);
+      this.out.push(
+        new Table({
+          width: { size: Math.min(this.width, b.layout.width) * TW, type: WidthType.DXA },
+          visuallyRightToLeft: this.rtl,
+          borders: { top: bd, bottom: bd, left: bd, right: bd, insideHorizontal: bd, insideVertical: bd },
+          rows: [
+            new TableRow({ children: [new TableCell({ children: paras.length ? [paras[0]] : [new Paragraph({})], shading: { type: ShadingType.CLEAR, fill: hex(bandFill(b)) ?? "E8E8E8", color: "auto" }, margins })] }),
+            new TableRow({ children: [new TableCell({ children: paras.length > 1 ? paras.slice(1) : [new Paragraph({})], shading: fill ? { type: ShadingType.CLEAR, fill, color: "auto" } : undefined, margins })] }),
+          ],
+        }),
+        this.para([], { after: 4 }),
+      );
+      return;
+    }
     if (b.border || b.background) {
       const line = hex(b.border);
       const bd: IBorderOptions = line ? { style: BorderStyle.SINGLE, size: Math.max(2, Math.round((b.borderWidth ?? 1) * 6)), color: line } : { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };

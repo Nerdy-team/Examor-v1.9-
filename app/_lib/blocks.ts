@@ -2,10 +2,12 @@ import { defaultDividerLabel } from "./divider";
 import { CONTENT_WIDTH, PAGE_MARGIN } from "./a4";
 import { pageSize } from "./pageFormats";
 import { blockHeight } from "./blockLayout";
+import type { TitleAuto } from "./headingDesigns";
 import { newId } from "./id";
 import { defaultSize } from "./shapes";
 import { EX_PX } from "./math";
 import { RULE_HEIGHT, markHeight } from "./sheet/marks";
+import { matchSides } from "./match";
 import { plainText } from "./richText";
 import { fixOrder, mixedOrder, seededRandom } from "./shuffle";
 import type {
@@ -16,7 +18,6 @@ import type {
   ExamDoc,
   HeaderStyle,
   Lang,
-  MatchBlock,
   McqBlock,
   OpenBlock,
   OrderBlock,
@@ -174,7 +175,10 @@ export function withHints(b: Block, lang: Lang, opts: { statement?: boolean } = 
         parts: b.parts?.map((p, i) => ({ ...p, text: ghost(p.text, `${h.part} ${i + 1}`) })),
       };
     case "match":
-      return { ...b, text: ghost(b.text, h.match), pairs: b.pairs.map((p, i) => ({ ...p, left: ghost(p.left, h.left(i + 1)), right: ghost(p.right, h.right(i + 1)) })) };
+    {
+      const sides = matchSides(b);
+      return { ...b, text: ghost(b.text, h.match), pairs: undefined, left: sides.left.map((v, i) => ghost(v, h.left(i + 1))), right: sides.right.map((v, i) => ghost(v, h.right(i + 1))), links: sides.links };
+    }
     case "order":
       // "Sentence" style: the words are the items, they are not shown one per line.
       if (b.style === "sentence") return { ...b, text: ghost(b.text, h.order) };
@@ -250,7 +254,7 @@ export function createBlock(type: BlockType, lang: Lang, pageId: string, preset:
       case "open":
         return { type, text: d.open.text, lines: 4, answer: "", points: 3, parts: [] };
       case "match":
-        return { type, text: d.match.text, pairs: d.match.pairs.map((p) => ({ ...p })), order: [], points: 2 };
+        return { type, text: d.match.text, left: d.match.pairs.map((p) => p.left), right: d.match.pairs.map((p) => p.right), links: d.match.pairs.map((_, i): [number, number] => [i, i]), order: [], points: 2 };
       case "order":
         return { type, text: d.order.text, items: [...d.order.items], order: [], points: 2, style: "list" as const };
       case "classify":
@@ -283,9 +287,14 @@ export function createBlock(type: BlockType, lang: Lang, pageId: string, preset:
   })();
 
   const block = { ...base, ...data, id, layout } as Block;
+  // A matching question made from pairs (a template, a library item, an older preset): the pairs, not the empty columns it starts with.
+  if (block.type === "match" && (data as { pairs?: unknown }).pairs && !(data as { left?: unknown }).left) {
+    const s = matchSides({ pairs: block.pairs });
+    Object.assign(block, { left: s.left, right: s.right, links: s.links, pairs: undefined });
+  }
   // Matching / ordering start mixed up (the same way for the same block).
   if ((block.type === "match" || block.type === "order") && !block.order.length) {
-    block.order = mixedOrder(block.type === "match" ? block.pairs.length : block.items.length, seededRandom(id));
+    block.order = mixedOrder(block.type === "match" ? matchSides(block).right.length : block.items.length, seededRandom(id));
   }
   return block;
 }
@@ -377,13 +386,8 @@ const orderWithout = (order: number[], n: number, i: number) =>
     .filter((k) => k !== i)
     .map((k) => (k > i ? k - 1 : k));
 
-export function addPair(b: MatchBlock, at = b.pairs.length): BlockPatch {
-  return { pairs: [...b.pairs.slice(0, at), { left: "", right: "" }, ...b.pairs.slice(at)], order: orderWithNew(b.order, b.pairs.length, at) };
-}
-
-export function removePair(b: MatchBlock, i: number): BlockPatch {
-  return { pairs: b.pairs.filter((_, k) => k !== i), order: orderWithout(b.order, b.pairs.length, i) };
-}
+// Matching: _lib/match.ts (addPair, addItem, removeItem…).
+export { addPair } from "./match";
 
 export function addOrderItem(b: OrderBlock, at = b.items.length): BlockPatch {
   return { items: [...b.items.slice(0, at), "", ...b.items.slice(at)], order: orderWithNew(b.order, b.items.length, at) };
@@ -414,10 +418,31 @@ export function questionNumbers(blocks: Block[], pages: Page[]): Map<string, num
   return new Map(sorted.map((b, i) => [b.id, i + 1]));
 }
 
+// What each Task title shows by itself, in reading order (page by page, top to bottom): the number of the titles in the "number box"
+// design (1, 2, 3…), and the points of the questions after it, up to the next Task title.
+export function titleAutos(blocks: Block[], pages: Page[]): Map<string, TitleAuto> {
+  const pageIndex = new Map(pages.map((p, i) => [p.id, i]));
+  const isTitle = (b: Block) => b.type === "text" && b.style === "heading" && !b.meta?.role;
+  const sorted = blocks
+    .filter((b) => isTitle(b) || isQuestion(b))
+    .sort((a, b) => (pageIndex.get(a.layout.pageId) ?? 0) - (pageIndex.get(b.layout.pageId) ?? 0) || a.layout.y - b.layout.y);
+  const out = new Map<string, TitleAuto>();
+  let current: TitleAuto | null = null;
+  let boxed = 0;
+  for (const b of sorted) {
+    if (b.type === "text") {
+      current = { points: 0, ...(b.decor === "numbox" ? { number: ++boxed } : {}) };
+      out.set(b.id, current);
+    } else if (current && isQuestion(b)) current.points = Math.round(((current.points ?? 0) + b.points) * 1000) / 1000;
+  }
+  return out;
+}
+
 // Height of every block, keyed by id.
 export function blockHeights(doc: ExamDoc): Map<string, number> {
   const numbers = questionNumbers(doc.blocks, doc.pages);
-  return new Map(doc.blocks.map((b) => [b.id, blockHeight(b, numbers.get(b.id) ?? 1, doc.meta)]));
+  const autos = titleAutos(doc.blocks, doc.pages);
+  return new Map(doc.blocks.map((b) => [b.id, blockHeight(b, numbers.get(b.id) ?? 1, doc.meta, autos.get(b.id))]));
 }
 
 // The heights as drawn on screen: the selected open question without a statement shows its ghost statement line

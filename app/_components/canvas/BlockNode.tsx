@@ -8,6 +8,7 @@ import { withHints } from "@/app/_lib/blocks";
 import { clickTargets, editRegions, type EditField } from "@/app/_lib/editRegions";
 import { scaleOf, unscaled } from "@/app/_lib/scale";
 import { isFixedTable } from "@/app/_lib/table";
+import type { TitleAuto } from "@/app/_lib/headingDesigns";
 import type { Block, ExamMeta, ViewMode } from "@/app/_lib/types";
 import type { BlockPatch } from "@/app/_lib/useExam";
 import { EquationView, ImageView, TableView, TextboxView, TextView } from "./blocks/ContentViews";
@@ -17,9 +18,10 @@ import { ShapeView } from "./blocks/ShapeView";
 import { DividerView } from "./blocks/DividerView";
 import { HeaderNode } from "./blocks/headerParts";
 import { ClassifyView, MatchView, OrderView } from "./blocks/MoreQuestionViews";
-import { BlankView, McqView, OpenView, TrueFalseView } from "./blocks/QuestionViews";
+import { BlankView, McqView, OpenView, QuestionFrame, TrueFalseView } from "./blocks/QuestionViews";
 import { MarkView, RuleView, type SheetInfo } from "./blocks/SheetViews";
 import { TableHandles } from "./blocks/TableHandles";
+import { MatchLinks } from "./blocks/MatchLinks";
 import { setTableSel, tableSelOf } from "../table/tableSelStore";
 import { cellSel } from "../table/tableSel";
 
@@ -40,6 +42,7 @@ interface Props {
   meta: ExamMeta;
   mode: ViewMode;
   totalPoints: number; // for the header score
+  auto?: TitleAuto; // a Task title: its number and its points (titleAutos)
   sheet?: SheetInfo; // on a correction sheet: what its stickers and lines need (sheet/marks.ts)
   zoom: number;
   selected: boolean;
@@ -69,27 +72,37 @@ interface Props {
 }
 
 // What to draw inside the block.
-function Content({ block: real, number, meta, mode, interactive, selected, totalPoints, typing, typingCell, sheet }: Pick<Props, "block" | "number" | "meta" | "mode" | "interactive" | "selected" | "totalPoints" | "typing" | "typingCell" | "sheet">) {
+function Content({ block: real, number, meta, mode, interactive, selected, totalPoints, typing, typingCell, sheet, auto }: Pick<Props, "block" | "number" | "meta" | "mode" | "interactive" | "selected" | "totalPoints" | "typing" | "typingCell" | "sheet" | "auto">) {
   // On screen, empty question texts show a light example (and the selected open question its statement); export draws the real
   // (empty) text.
   const block = interactive ? withHints(real, meta.lang, { statement: selected }) : real;
+  // (a question with the Titled box style: its band and frame under it)
+  const framed = (view: React.ReactNode) =>
+    "boxStyle" in block && block.boxStyle === "titled" ? (
+      <>
+        <QuestionFrame b={block} n={number} meta={meta} />
+        {view}
+      </>
+    ) : (
+      view
+    );
   switch (block.type) {
     case "mcq":
-      return <McqView b={block} n={number} meta={meta} mode={mode} />;
+      return framed(<McqView b={block} n={number} meta={meta} mode={mode} />);
     case "truefalse":
-      return <TrueFalseView b={block} n={number} meta={meta} mode={mode} />;
+      return framed(<TrueFalseView b={block} n={number} meta={meta} mode={mode} />);
     case "blank":
-      return <BlankView b={block} n={number} meta={meta} mode={mode} />;
+      return framed(<BlankView b={block} n={number} meta={meta} mode={mode} />);
     case "open":
-      return <OpenView b={block} n={number} meta={meta} mode={mode} />;
+      return framed(<OpenView b={block} n={number} meta={meta} mode={mode} />);
     case "match":
-      return <MatchView b={block} n={number} meta={meta} mode={mode} />;
+      return framed(<MatchView b={block} n={number} meta={meta} mode={mode} />);
     case "order":
-      return <OrderView b={block} n={number} meta={meta} mode={mode} />;
+      return framed(<OrderView b={block} n={number} meta={meta} mode={mode} />);
     case "classify":
-      return <ClassifyView b={block} n={number} meta={meta} mode={mode} />;
+      return framed(<ClassifyView b={block} n={number} meta={meta} mode={mode} />);
     case "text":
-      return <TextView b={block} meta={meta} />;
+      return <TextView b={block} meta={meta} auto={auto} />;
     case "textbox":
       return <TextboxView b={block} meta={meta} interactive={interactive} frameOnly={typing} />;
     case "table":
@@ -256,7 +269,7 @@ export default function BlockNode(props: Props) {
       {explore && inner.type === "graph" ? (
         <GraphExplorer b={inner} height={height / k} zoom={props.zoom * k} onPatch={props.onPatch} />
       ) : (
-        <Content block={inner} number={props.number} meta={meta} mode={props.mode} interactive={interactive} selected={selected} totalPoints={props.totalPoints} typing={props.typing} typingCell={props.typingCell} sheet={props.sheet} />
+        <Content block={inner} number={props.number} meta={meta} mode={props.mode} interactive={interactive} selected={selected} totalPoints={props.totalPoints} typing={props.typing} typingCell={props.typingCell} sheet={props.sheet} auto={props.auto} />
       )}
 
       {/* Invisible areas on top of the texts: double-click, click a selected block (or click with
@@ -317,6 +330,11 @@ export default function BlockNode(props: Props) {
             }}
           />
         ))}
+
+      {/* Draw the links of the selected matching question (its right answers), on screen only */}
+      {interactive && selected && !textTool && !props.erasable && inner.type === "match" && (
+        <MatchLinks b={inner} n={props.number} meta={meta} zoom={props.zoom * k} onPatch={props.onPatch} />
+      )}
 
       {/* Drag the lines of the selected table to resize its columns and rows (not a fixed one: it is scaled as a whole, like a picture) */}
       {interactive && selected && !textTool && inner.type === "table" && !isFixedTable(inner) && (

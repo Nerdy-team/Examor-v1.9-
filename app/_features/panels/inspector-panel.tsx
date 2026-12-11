@@ -1,8 +1,8 @@
 import Inspector from "@/app/_components/inspector/Inspector";
+import { titleAutos } from "@/app/_lib/blocks";
 import { examFullMark } from "@/app/_lib/examMark";
 import { canStepSlot } from "@/app/_lib/textboxSlots";
 import type { Feature } from "@/app/_features/core/types";
-import { Search } from "lucide-react";
 
 // Properties of the selected block (the Properties tab).
 export const inspectorPanel: Feature = {
@@ -22,6 +22,7 @@ export const inspectorPanel: Feature = {
         inBox={block?.meta?.slot ? { up: canStepSlot(doc, block.id, -1), down: canStepSlot(doc, block.id, 1) } : undefined}
         onStepInBox={(dir) => block && shell.stepInBox(block.id, dir)}
         meta={doc.meta}
+        titleTotal={block?.type === "text" && block.style === "heading" ? (titleAutos(doc.blocks, doc.pages).get(block.id)?.points ?? 0) : undefined}
         stats={shell.stats}
         fullMark={examFullMark(shell.fullDoc)}
         onFullMark={shell.setFullMark}
@@ -48,10 +49,6 @@ export const inspectorPanel: Feature = {
         onRemakeSheet={() => shell.openSheetWizard(true)}
         onClose={shell.selectNone}
       />
-      <button type="button" onClick={() => ctx.openInspector("inspector.home.find")} className="ui-row mx-3 mt-2 mb-3 flex h-8 w-[calc(100%-1.5rem)] items-center gap-2 rounded-[10px] bg-subtle px-2.5 text-start text-xs font-medium text-ink outline-none transition hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent">
-        <Search size={14} strokeWidth={1.8} aria-hidden className="text-muted" />
-        {ctx.t("Find and replace")}
-      </button>
       </>
     );
   },

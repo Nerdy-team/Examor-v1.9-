@@ -113,7 +113,7 @@ function EffectsMenu({ t, target }: { t: T; target: FormatTarget }) {
 
 // Word's size box: type a size (Enter or leaving the box applies it; arrow keys change it by 1), pick one of the usual
 // sizes from its list.
-function SizeCombo({ t, target }: { t: T; target: FormatTarget }) {
+export function SizeCombo({ t, target }: { t: T; target: FormatTarget }) {
   const size = Math.round(target.size * 10) / 10;
   const [draft, setDraft] = useState<string | null>(null);
   const [open, setOpen] = useState(false);

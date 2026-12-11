@@ -3,7 +3,6 @@ import { toolInsertHeading } from "@/app/_features/tools/tool-insert-heading";
 import { toolInsertDivider } from "@/app/_features/tools/tool-insert-divider";
 import { hintQuestionsInText } from "@/app/_features/tools/hint-questions-in-text";
 import { toolQuestionFree } from "@/app/_features/tools/tool-question-free";
-import { toolQuestionBlank } from "@/app/_features/tools/tool-question-blank";
 import { toolQuestionClassify } from "@/app/_features/tools/tool-question-classify";
 import { toolQuestionMatch } from "@/app/_features/tools/tool-question-match";
 import { toolQuestionMcq } from "@/app/_features/tools/tool-question-mcq";
@@ -15,5 +14,5 @@ export const insertQuestionsOption: Option = {
   id: "option.insert.questions",
   order: 10,
   label: (t) => t("Questions"),
-  features: [hintQuestionsInText, toolInsertHeading, toolQuestionFree, toolQuestionMcq, toolQuestionOpen, toolQuestionTrueFalse, toolQuestionBlank, toolQuestionMatch, toolQuestionOrder, toolQuestionClassify, toolInsertDivider],
+  features: [hintQuestionsInText, toolInsertHeading, toolQuestionOpen, toolQuestionFree, toolQuestionMcq, toolQuestionTrueFalse, toolQuestionMatch, toolQuestionOrder, toolQuestionClassify, toolInsertDivider],
 };

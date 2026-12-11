@@ -1,6 +1,6 @@
 "use client";
 
-import { GripVertical, ListTree, Plus, Shuffle } from "lucide-react";
+import { Check, GripVertical, ListTree, Plus, Shuffle } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { PART_NUMBERINGS, blankAnswers, partLabel, partNumberingOf } from "@/app/_lib/blockLayout";
 import { MAX_OPTIONS, addPart, insertOption, mcqAnswers, movePart, patchPart, removeOption, removePart, toggleMcq } from "@/app/_lib/blocks";
@@ -10,29 +10,31 @@ import type { AnswerStyle, BlankBlock, Lang, McqBlock, OpenBlock, OpenPart, Ques
 import { useT } from "@/app/_lib/uiLang";
 import type { BlockPatch } from "@/app/_lib/useExam";
 import type { RichHandle } from "../rich/RichEditable";
-import { AddRowButton, ChoiceGrid, Field, Group, NumberInput, RemoveButton, RichInput, Row, Segmented, TextAction, TextInput, Toggle } from "./fields";
+import { AddRowButton, ChoiceGrid, Field, Group, NumberStepper, RemoveButton, RichInput, Row, Segmented, Stepper, TextAction, TextInput, Toggle } from "./fields";
 
 export type OnChange = (patch: BlockPatch, field: string) => void;
 
-// Question text + points (same for every question type).
-export function QuestionBasics({ b, onChange, lockPoints }: { b: QuestionBlock; onChange: OnChange; lockPoints?: boolean }) {
+// The first group of every question's Properties (the most used): its text, then its points in the grey field of iOS settings (−/+ a quarter
+// point, or typed). `children`: what else belongs to the question itself (the statement of an open question).
+export function QuestionBasics({ b, onChange, lockPoints, children }: { b: QuestionBlock; onChange: OnChange; lockPoints?: boolean; children?: ReactNode }) {
   const t = useT();
   return (
-    <>
-      <Field label={t("Question")}>
-        <RichInput value={b.text} placeholder={t("Type the question…")} onChange={(text) => onChange({ text }, "text")} rows={3} multiline />
-      </Field>
+    <Group title={t("Question")}>
+      <RichInput value={b.text} placeholder={t("Type the question…")} onChange={(text) => onChange({ text }, "text")} rows={3} multiline />
+      {children}
       <Row label={t("Points")} hint={lockPoints ? t("Total of the sub-questions.") : undefined}>
         {lockPoints ? (
           <span className="pe-1 text-xs font-semibold tabular-nums text-ink">{b.points}</span>
         ) : (
-          <NumberInput value={b.points} min={0} max={100} step={0.25} ariaLabel={t("Points")} className="w-16" onChange={(points) => onChange({ points }, "points")} />
+          <NumberStepper value={b.points} min={0} max={100} step={0.25} ariaLabel={t("Points")} testId="question-points" onChange={(points) => onChange({ points }, "points")} />
         )}
       </Row>
-    </>
+    </Group>
   );
 }
 
+// Multiple choice, in the order it is most used: the question and its points; the options with the right answers marked (several right answers,
+// options per row). Its style and the rest (text style, direction, position) come after it (Inspector), folded away.
 export function McqEditor({ b, onChange }: { b: McqBlock; onChange: OnChange }) {
   const t = useT();
   const answers = mcqAnswers(b);
@@ -50,9 +52,8 @@ export function McqEditor({ b, onChange }: { b: McqBlock; onChange: OnChange }) 
   return (
     <>
       <QuestionBasics b={b} onChange={onChange} />
-      <Field
-        group
-        label={t("Options")}
+      <Group
+        title={t("Options")}
         action={
           <TextAction onClick={shuffle} title={t("Mix the options (the correct answers follow)")}>
             <Shuffle size={12} strokeWidth={2} aria-hidden />
@@ -60,20 +61,12 @@ export function McqEditor({ b, onChange }: { b: McqBlock; onChange: OnChange }) 
           </TextAction>
         }
       >
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5" role={b.multi ? "group" : "radiogroup"} aria-label={t("Correct answer")}>
           {b.options.map((opt, i) => (
             <div key={i} className="flex items-center gap-1.5">
-              {/* (in a 28px cell: the circle sits on the middle of the option's first line) */}
-              <span className="grid h-7 w-4 shrink-0 place-items-center self-start">
-                <input
-                  type={b.multi ? "checkbox" : "radio"}
-                  name={`correct-${b.id}`}
-                  checked={answers.includes(i)}
-                  onChange={() => onChange(toggleMcq(b, i), "correct")}
-                  className="size-3.5 cursor-pointer accent-emerald-600"
-                  title={t("Correct answer")}
-                  aria-label={`${t("Correct answer")} ${i + 1}`}
-                />
+              {/* (in a 28px cell: the mark sits on the middle of the option's first line) */}
+              <span className="grid h-7 w-5 shrink-0 place-items-center self-start">
+                <AnswerMark multi={!!b.multi} on={answers.includes(i)} label={`${t("Correct answer")} ${i + 1}`} onClick={() => onChange(toggleMcq(b, i), "correct")} />
               </span>
               <RichInput value={opt} placeholder={`${t("Option")} ${i + 1}`} onChange={(v) => setOption(i, v)} />
               {b.options.length > 2 && <RemoveButton onClick={() => onChange(removeOption(b, i), "options")} title={t("Remove")} />}
@@ -81,23 +74,34 @@ export function McqEditor({ b, onChange }: { b: McqBlock; onChange: OnChange }) 
           ))}
           {b.options.length < MAX_OPTIONS && <AddRowButton onClick={() => onChange(insertOption(b, b.options.length), "options")}>{t("Add option")}</AddRowButton>}
         </div>
-      </Field>
-      <Group>
-        <Field group label={t("Correct answers")}>
-          <Segmented
-            value={b.multi ? "multi" : "one"}
-            onChange={(v) => setMulti(v === "multi")}
-            options={[
-              { value: "one", label: t("One answer") },
-              { value: "multi", label: t("Several answers") },
-            ]}
-          />
-        </Field>
-        <Field group label={t("Options per row")}>
-          <Segmented value={String(b.columns ?? 1)} onChange={(v) => onChange({ columns: Number(v) }, "columns")} options={["1", "2", "3", "4"].map((v) => ({ value: v, label: v }))} />
-        </Field>
+        <Toggle checked={!!b.multi} onChange={setMulti} label={t("Several correct answers")} />
+        <Row label={t("Options per row")}>
+          <div className="w-32">
+            <Segmented value={String(b.columns ?? 1)} onChange={(v) => onChange({ columns: Number(v) }, "columns")} options={["1", "2", "3", "4"].map((v) => ({ value: v, label: v }))} />
+          </div>
+        </Row>
       </Group>
     </>
+  );
+}
+
+// The mark of a right answer, as iOS draws a choice: a ring, filled in green with a tick when it is right (a rounded square for several answers).
+function AnswerMark({ multi, on, label, onClick }: { multi: boolean; on: boolean; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      role={multi ? "checkbox" : "radio"}
+      aria-checked={on}
+      aria-label={label}
+      title={label}
+      data-answer-mark=""
+      onClick={onClick}
+      className={`grid size-[18px] place-items-center outline-none transition-[background-color,box-shadow,transform] duration-150 active:scale-90 focus-visible:ring-2 focus-visible:ring-accent ${multi ? "rounded-[5px]" : "rounded-full"} ${
+        on ? "bg-[#34c759] text-white" : "bg-white text-transparent shadow-[inset_0_0_0_1.5px_#c7c7cc] hover:shadow-[inset_0_0_0_1.5px_#8e8e93]"
+      }`}
+    >
+      <Check size={12} strokeWidth={3} aria-hidden />
+    </button>
   );
 }
 
@@ -109,21 +113,13 @@ export function TrueFalseEditor({ b, onChange }: { b: TrueFalseBlock; onChange: 
   return (
     <>
       <QuestionBasics b={b} onChange={onChange} />
-      <Field group label={t("Statements")} hint={t("Click T / F to set the correct answer of each statement.")}>
+      <Group title={t("Statements")} hint={t("Click T / F to set the correct answer of each statement.")}>
         <div className="flex flex-col gap-1.5">
           {b.statements.map((s, i) => (
             <div key={i} className="flex flex-col gap-1">
               <div className="flex items-start gap-1.5">
                 <RichInput value={s.text} placeholder={t("Statement…")} onChange={(text) => set(i, { text })} />
-                <button
-                  type="button"
-                  onClick={() => set(i, { answer: !s.answer }, "answer")}
-                  title={t("Correct answer")}
-                  aria-pressed={s.answer}
-                  className={`h-7 w-7 shrink-0 rounded-[8px] text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-accent ${s.answer ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"}`}
-                >
-                  {s.answer ? t("T") : t("F")}
-                </button>
+                <TrueFalseSwitch value={s.answer} onChange={(answer) => set(i, { answer }, "answer")} />
                 {b.statements.length > 1 && (
                   <RemoveButton title={t("Remove")} onClick={() => onChange({ statements: b.statements.filter((_, k) => k !== i) }, "statements")} />
                 )}
@@ -137,11 +133,32 @@ export function TrueFalseEditor({ b, onChange }: { b: TrueFalseBlock; onChange: 
           ))}
           <AddRowButton onClick={() => onChange({ statements: [...b.statements, { text: "", answer: true }] }, "statements")}>{t("Add statement")}</AddRowButton>
         </div>
-      </Field>
-      <Group>
         <Toggle checked={!!b.justify} onChange={(justify) => onChange({ justify }, "justify")} label={t("Ask to correct the false statements")} hint={t("Adds a line under each statement.")} />
       </Group>
     </>
+  );
+}
+
+// The right answer of a statement, as an iOS segmented control: T in green or F in red.
+function TrueFalseSwitch({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  const t = useT();
+  const btn = (on: boolean, label: string, tone: string, v: boolean) => (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={on}
+      aria-label={`${t("Correct answer")}: ${label}`}
+      onClick={() => onChange(v)}
+      className={`h-6 w-6 rounded-[7px] text-xs font-bold outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-accent ${on ? `bg-white shadow-[0_1px_2px_rgb(0_0_0/0.12)] ${tone}` : "text-muted hover:text-ink"}`}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <div role="radiogroup" aria-label={t("Correct answer")} title={t("Correct answer")} className="flex shrink-0 rounded-[9px] bg-track p-0.5">
+      {btn(value, t("T"), "text-[#248a3d]", true)}
+      {btn(!value, t("F"), "text-[#d70015]", false)}
+    </div>
   );
 }
 
@@ -166,8 +183,8 @@ export function BlankEditor({ b, onChange }: { b: BlankBlock; onChange: OnChange
   return (
     <>
       <QuestionBasics b={b} onChange={onChange} />
-      <Field
-        label={t("Text with blanks")}
+      <Group
+        title={t("Text with blanks")}
         hint={t("Put each answer in [brackets], or select words and click “Make blank”.")}
         action={
           <TextAction onMouseDown={(e) => e.preventDefault() /* keep the text selection */} onClick={makeBlank} title={t("Make blank from selection")}>
@@ -176,13 +193,11 @@ export function BlankEditor({ b, onChange }: { b: BlankBlock; onChange: OnChange
         }
       >
         <RichInput ref={ref} value={b.content} placeholder={t("e.g. The sun rises in the [east].")} onChange={(content) => onChange({ content }, "content")} rows={4} multiline />
-      </Field>
-      {answers.length > 0 && (
-        <p className="text-xs leading-snug text-muted">
-          {t("Answers:")} <span className="font-medium text-emerald-700">{answers.join(" · ")}</span>
-        </p>
-      )}
-      <Group>
+        {answers.length > 0 && (
+          <p className="px-0.5 text-xs leading-snug text-muted">
+            {t("Answers:")} <span className="font-medium text-[#248a3d]">{answers.join(" · ")}</span>
+          </p>
+        )}
         <Toggle checked={!!b.wordBank} onChange={(wordBank) => onChange({ wordBank }, "wordBank")} label={t("Give the words in a box")} hint={t("The answers are printed mixed up above the text.")} />
         {b.wordBank && (
           <Field label={t("Extra words (wrong answers)")}>
@@ -252,10 +267,39 @@ export function OpenEditor({ b, onChange, lang }: { b: OpenBlock; onChange: OnCh
 
   return (
     <>
-      <QuestionBasics b={b} onChange={onChange} lockPoints={parts.length > 0} />
-      <Field label={t("Statement (optional)")} hint={t("Data, a short text or a situation, printed under the question.")}>
-        <RichInput value={b.context ?? ""} placeholder={t("e.g. Let ABC be a right triangle at A…")} onChange={(context) => onChange({ context }, "context")} rows={2} multiline />
-      </Field>
+      <QuestionBasics b={b} onChange={onChange} lockPoints={parts.length > 0}>
+        <Field label={t("Statement (optional)")} hint={t("Data, a short text or a situation, printed under the question.")}>
+          <RichInput value={b.context ?? ""} placeholder={t("e.g. Let ABC be a right triangle at A…")} onChange={(context) => onChange({ context }, "context")} rows={2} multiline />
+        </Field>
+      </QuestionBasics>
+
+      <Group title={t("Answer")}>
+        <Field group label={t("Answer space")}>
+          <ChoiceGrid value={b.answerStyle ?? "dotted"} onChange={(answerStyle) => onChange({ answerStyle }, "answerStyle")} options={answerStyleOptions(t)} cols={5} />
+        </Field>
+        <Field group label={t("Answer lines")} hint={parts.length ? t("Lines right under the question (often 0 when there are sub-questions).") : undefined}>
+          <div className="flex items-center gap-1">
+          <Stepper grey value={b.lines} min={0} max={30} title={t("Answer lines")} onChange={(lines) => onChange({ lines }, "lines")} />
+          <span className="flex-1" />
+          {[2, 4, 8, 15].map((n) => (
+            <button
+              key={n}
+              type="button"
+              onClick={() => onChange({ lines: n }, "lines")}
+              aria-pressed={b.lines === n}
+              className={`h-7 min-w-7 rounded-full px-2 text-xs tabular-nums transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent ${b.lines === n ? "bg-accent text-white" : "bg-track text-muted hover:text-ink"}`}
+            >
+              {n}
+            </button>
+          ))}
+          </div>
+        </Field>
+        {(b.lines > 0 || !parts.length) && (
+          <Field label={t("Model answer")}>
+            <RichInput value={b.answer} onChange={(answer) => onChange({ answer }, "answer")} rows={3} multiline placeholder={t("Shown only on the correction sheet.")} />
+          </Field>
+        )}
+      </Group>
 
       {/* Sub-questions: splitting a question into a), b)… is the main choice here */}
       <Group
@@ -296,7 +340,7 @@ export function OpenEditor({ b, onChange, lang }: { b: OpenBlock; onChange: OnCh
             onDragEnd={reset}
             // One sub-question, top to bottom: its name, points and remove; its text; its answer lines; its model answer.
             // (the panel's own surface, not bg-white: in dark mode that is the grey of the fields, which would vanish in it)
-            className={`flex flex-col gap-1.5 rounded-[8px] border bg-surface p-1.5 transition-colors ${drag === i ? "opacity-40" : ""} ${
+            className={`flex flex-col gap-1.5 rounded-[10px] border bg-surface p-1.5 transition-colors ${drag === i ? "opacity-40" : ""} ${
               over === i && drag !== i ? "border-accent" : "border-line"
             }`}
           >
@@ -318,13 +362,13 @@ export function OpenEditor({ b, onChange, lang }: { b: OpenBlock; onChange: OnCh
                 onChange={(label) => setPart(i, { label }, "label")}
               />
               <span className="flex-1" />
-              <NumberInput value={p.points} min={0} max={100} step={0.25} ariaLabel={t("Points")} className="w-14" onChange={(points) => setPart(i, { points }, "points")} />
+              <NumberStepper value={p.points} min={0} max={100} step={0.25} ariaLabel={t("Points")} onChange={(points) => setPart(i, { points }, "points")} />
               <span className="text-xs text-muted">{t("pts")}</span>
               <RemoveButton title={t("Remove")} onClick={() => onChange(removePart(b, i), "parts")} />
             </div>
             <RichInput value={p.text} placeholder={t("Sub-question…")} onChange={(text) => setPart(i, { text }, "text")} rows={2} multiline />
             <Row label={t("Answer lines")}>
-              <NumberInput value={p.lines} min={0} max={20} ariaLabel={t("Answer lines")} className="w-14" onChange={(lines) => setPart(i, { lines }, "lines")} />
+              <Stepper grey value={p.lines} min={0} max={20} title={t("Answer lines")} onChange={(lines) => setPart(i, { lines }, "lines")} />
             </Row>
             <RichInput value={p.answer} placeholder={t("Answer (correction sheet)…")} onChange={(answer) => setPart(i, { answer }, "answer")} rows={2} multiline />
           </div>
@@ -333,39 +377,13 @@ export function OpenEditor({ b, onChange, lang }: { b: OpenBlock; onChange: OnCh
           <button
             type="button"
             onClick={() => onChange(addPart(b), "parts")}
-            className="flex h-7 w-full items-center justify-center gap-1.5 rounded-[8px] bg-subtle text-xs font-medium text-ink transition-colors outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent"
+            className="flex h-7 w-full items-center gap-1.5 rounded-[8px] px-2 text-xs font-medium text-accent-strong outline-none transition hover:bg-accent-soft active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-accent"
           >
             <Plus size={12} strokeWidth={2} aria-hidden /> {t("Add sub-question")}
           </button>
         )}
       </Group>
 
-      <Group>
-        <Field group label={t("Answer space")}>
-          <ChoiceGrid value={b.answerStyle ?? "dotted"} onChange={(answerStyle) => onChange({ answerStyle }, "answerStyle")} options={answerStyleOptions(t)} cols={5} />
-        </Field>
-        <Field group label={t("Answer lines")} hint={parts.length ? t("Lines right under the question (often 0 when there are sub-questions).") : undefined}>
-          <div className="flex items-center gap-1">
-          <NumberInput value={b.lines} min={0} max={30} ariaLabel={t("Answer lines")} className="me-0.5 w-14" onChange={(lines) => onChange({ lines }, "lines")} />
-          {[2, 4, 8, 15].map((n) => (
-            <button
-              key={n}
-              type="button"
-              onClick={() => onChange({ lines: n }, "lines")}
-              aria-pressed={b.lines === n}
-              className={`h-7 min-w-7 rounded-[8px] px-1.5 text-xs tabular-nums transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent ${b.lines === n ? "bg-hover font-semibold text-ink" : "text-muted hover:bg-subtle hover:text-ink"}`}
-            >
-              {n}
-            </button>
-          ))}
-          </div>
-        </Field>
-        {(b.lines > 0 || !parts.length) && (
-          <Field label={t("Model answer")}>
-            <RichInput value={b.answer} onChange={(answer) => onChange({ answer }, "answer")} rows={3} multiline placeholder={t("Shown only on the correction sheet.")} />
-          </Field>
-        )}
-      </Group>
     </>
   );
 }

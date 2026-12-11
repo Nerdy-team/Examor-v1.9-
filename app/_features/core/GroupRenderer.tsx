@@ -1,5 +1,6 @@
 "use client";
 
+import { SlotPortal } from "@/app/_components/slots";
 import Dropdown from "./Dropdown";
 import SlideIndicator from "./SlideIndicator";
 import FeatureRenderer, { resolveLabel } from "./FeatureRenderer";
@@ -13,9 +14,16 @@ function matches(feature: Feature, ctx: Ctx) {
   return english.toLowerCase().includes(q) || resolveLabel(feature.label, ctx.t).toLowerCase().includes(q);
 }
 
-// An ordered group of features. Hidden when its `when` is false or when a search leaves nothing.
+// An ordered group of features. Hidden when its `when` is false or when a search leaves nothing. A group with a `slot` is drawn there.
 export default function GroupRenderer({ group, ctx }: { group: Group; ctx: Ctx }) {
   if (group.when && !group.when(ctx)) return null;
+  if (group.slot) {
+    return (
+      <SlotPortal name={group.slot}>
+        <GroupRenderer group={{ ...group, slot: undefined }} ctx={ctx} />
+      </SlotPortal>
+    );
+  }
   const features = group.features.filter((f) => matches(f, ctx)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   if (features.length === 0 && group.features.length > 0) return null;
   const label = group.label ? resolveLabel(group.label, ctx.t) : null;

@@ -3,6 +3,8 @@
 import { useState } from "react";
 import BlockPosition from "@/app/_components/inspector/BlockPosition";
 import { Stepper } from "@/app/_components/inspector/fields";
+import { BoxColorSwatches } from "@/app/_components/inspector/TitleControls";
+import { titledColor } from "@/app/_lib/titledBox";
 import FormulaField from "@/app/_components/inspector/FormulaField";
 import BoxBorders from "./BoxBorders";
 import FunctionTools from "@/app/_components/inspector/FunctionTools";
@@ -37,6 +39,9 @@ export default function TextboxInspector({ ctx }: { ctx: Ctx }) {
         <RibbonButton title={t("Duplicate")} shortcut="Ctrl+D" icon={<CopyIcon />} onClick={() => shell.duplicateBlock(b.id)} />
         <RibbonButton title={t("Delete")} shortcut="Del" icon={<TrashIcon />} onClick={() => shell.deleteBlock(b.id)} className="hover:bg-red-50! hover:text-red-700!" />
       </div>
+
+      {/* A titled box (Free question → Templates): the colour of its line and band */}
+      {b.look === "titled" && <BoxColorSwatches value={titledColor(b)} onChange={(border) => shell.updateBlock(b.id, { border }, "border")} />}
 
       {/* A formula of the box is being edited: here too, like an equation. */}
       {formula && <FormulaField formula={formula} />}

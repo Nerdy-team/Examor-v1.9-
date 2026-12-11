@@ -2,6 +2,7 @@
 // Used by the canvas (double-click / text tool) and by the inline text box.
 
 import {
+  BANK_PAD,
   CHOICE_W,
   PAD,
   answerTextTop,
@@ -22,6 +23,9 @@ import {
 } from "./blockLayout";
 import { headerRegions } from "@/app/_components/canvas/blocks/headerParts";
 import { toggleMcq } from "./blocks";
+import { matchSides, setItem } from "./match";
+import { BANK_LOOKS } from "./classifyLooks";
+import { bankPatch, bankText, bankWords, reconcileBank, splitBank } from "./classifyBank";
 import { chromeTextField } from "./onboarding/headerFooterLibrary";
 import { isRtl } from "./i18n";
 import { cellLook, isFixedTable } from "./table/model";
@@ -44,6 +48,7 @@ export type EditField =
   | { kind: "right"; i: number } // matching: right item of pair i
   | { kind: "item"; i: number } // ordering: item i (in the right order)
   | { kind: "group"; i: number } // classification: name of category i
+  | { kind: "bank" } // classification: the box of words, "pomme / chou / poire"
   | { kind: "cell"; r: number; c: number }
   | { kind: "header"; keys: string[]; sep: string }; // exam header: one or more of its fields, joined by `sep`
 
@@ -111,7 +116,7 @@ export function editRegions(b: Block, n: number, examMeta: ExamMeta, mode: ViewM
   switch (b.type) {
     case "mcq": {
       const L = layoutMcq(b, n, meta);
-      return [title(L.title, L.F.title), ...L.options.map((o, i) => boxRegion({ kind: "option", i }, o, L.F.body))];
+      return [title(L.title, L.F.title), ...L.options.map((o, i) => boxRegion({ kind: "option", i }, o, L.F.body, o.align))];
     }
     case "truefalse": {
       const L = layoutTrueFalse(b, n, meta);
@@ -147,21 +152,20 @@ export function editRegions(b: Block, n: number, examMeta: ExamMeta, mode: ViewM
       return out;
     }
     case "match": {
-      // Left items are printed in their own order; the right one on row k is pair `r.pair`.
+      // Left items are printed in their own order; the right ones mixed up (`i`: the item printed there).
       const L = layoutMatch(b, n, meta);
-      return [
-        title(L.title, L.F.title),
-        ...L.rows.flatMap((r, k) => [boxRegion({ kind: "left", i: k }, r.left, L.F.body), boxRegion({ kind: "right", i: r.pair }, r.right, L.F.body)]),
-      ];
+      return [title(L.title, L.F.title), ...L.left.map((it) => boxRegion({ kind: "left", i: it.i }, it.text, L.F.body)), ...L.right.map((it) => boxRegion({ kind: "right", i: it.i }, it.text, L.F.body))];
     }
     case "order": {
       const L = layoutOrder(b, n, meta);
-      return [title(L.title, L.F.title), ...L.rows.map((r) => boxRegion({ kind: "item", i: r.item }, r.text, L.F.body))];
+      return [title(L.title, L.F.title), ...L.rows.map((r) => boxRegion({ kind: "item", i: r.item }, r.text, L.F.body, r.align))];
     }
     case "classify": {
       const L = layoutClassify(b, n, meta);
       const bold = { ...L.F.body, font: { ...L.F.body.font, bold: true } };
-      return [title(L.title, L.F.title), ...L.heads.map((h, i) => boxRegion({ kind: "group", i }, h, bold, "center"))];
+      // (the box of words is typed in too: "pomme / chou / poire")
+      const bank = L.bank && BANK_LOOKS.includes(L.look) ? [boxRegion({ kind: "bank" }, { ...L.bank.text, x: L.bank.x + BANK_PAD + 2, width: L.bank.width - BANK_PAD * 2 - 4 }, L.F.body, "center")] : [];
+      return [title(L.title, L.F.title), ...bank, ...L.heads.map((h, i) => boxRegion({ kind: "group", i }, h, bold, L.headAlign))];
     }
     case "header":
       return headerRegions(b, meta, mode);
@@ -237,7 +241,9 @@ export function clickTargets(b: Block, n: number, examMeta: ExamMeta): ClickTarg
   const rtl = isRtl(meta.lang);
   if (b.type === "mcq") {
     const L = layoutMcq(b, n, meta);
-    return L.options.map((o, i) => ({ x: o.markX - 11, y: o.y, width: 22, height: L.F.body.line, patch: toggleMcq(b, i) }));
+    // (the circle / box / brackets; the ends of a shape round the words, the cell for the cross; nothing for the looks with nothing to fill)
+    if (L.look === "circle" || L.look === "inline") return [];
+    return L.options.flatMap((o, i) => (o.hits ?? [{ x: o.markX - 11, y: o.y, width: 22, height: L.F.body.line }]).map((h) => ({ ...h, patch: toggleMcq(b, i) })));
   }
   if (b.type === "truefalse") {
     const colX = rtl ? PAD : w - PAD - CHOICE_W;
@@ -276,13 +282,15 @@ export function fieldValue(b: Block, f: EditField): string {
     case "partAnswer":
       return b.type === "open" ? (b.parts?.[f.i]?.answer ?? "") : "";
     case "left":
-      return b.type === "match" ? (b.pairs[f.i]?.left ?? "") : "";
+      return b.type === "match" ? (matchSides(b).left[f.i] ?? "") : "";
     case "right":
-      return b.type === "match" ? (b.pairs[f.i]?.right ?? "") : "";
+      return b.type === "match" ? (matchSides(b).right[f.i] ?? "") : "";
     case "item":
       return b.type === "order" ? (b.items[f.i] ?? "") : "";
     case "group":
       return b.type === "classify" ? (b.groups[f.i]?.name ?? "") : "";
+    case "bank":
+      return b.type === "classify" ? bankText(bankWords(b)) : "";
     case "cell":
       return b.type === "table" ? (b.cells[f.r]?.[f.c] ?? "") : "";
     case "header":
@@ -321,13 +329,15 @@ export function fieldPatch(b: Block, f: EditField, v: string): BlockPatch {
     case "partAnswer":
       return b.type === "open" ? { parts: setPart(b.parts ?? [], f.i, { answer: v }) } : {};
     case "left":
-      return b.type === "match" ? { pairs: setAt(b.pairs, f.i, (p) => ({ ...p, left: v })) } : {};
+      return b.type === "match" ? setItem(b, "left", f.i, v) : {};
     case "right":
-      return b.type === "match" ? { pairs: setAt(b.pairs, f.i, (p) => ({ ...p, right: v })) } : {};
+      return b.type === "match" ? setItem(b, "right", f.i, v) : {};
     case "item":
       return b.type === "order" ? { items: setAt(b.items, f.i, () => v) } : {};
     case "group":
       return b.type === "classify" ? { groups: setAt(b.groups, f.i, (g) => ({ ...g, name: v })) } : {};
+    case "bank":
+      return b.type === "classify" ? bankPatch(b, reconcileBank(bankWords(b), splitBank(v))) : {};
     case "cell":
       return b.type === "table" ? { cells: b.cells.map((row, r) => (r === f.r ? row.map((c, k) => (k === f.c ? v : c)) : row)) } : {};
     case "header":

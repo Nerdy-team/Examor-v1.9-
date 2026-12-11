@@ -7,7 +7,7 @@ import { InkStroke } from "@/app/_components/shapes/InkGraphic";
 import { InkCapture, finishInk, type InkPoint, type InkSettings, type InkTool } from "@/app/_lib/ink/engine";
 import { eraserCursor, eraserPoints, type EraserSettings } from "@/app/_lib/ink/eraser";
 import { DEFAULT_MARGINS, MAX_MARGIN_MM, MIN_MARGIN_MM, mmToPx, pxToMm } from "@/app/_lib/a4";
-import { questionNumbers, totalPoints as sumPoints } from "@/app/_lib/blocks";
+import { questionNumbers, titleAutos, totalPoints as sumPoints } from "@/app/_lib/blocks";
 import type { EditField } from "@/app/_lib/editRegions";
 import { isRtl } from "@/app/_lib/i18n";
 import { pageAt, pageBoxes, stackSize, type PageBox } from "@/app/_lib/pageStack";
@@ -271,6 +271,7 @@ export default function ExamCanvas(props: Props) {
   const edit = interactive ? props.marginEdit : null;
   const preview = edit?.margins;
   const totalPoints = useMemo(() => sumPoints(blocks), [blocks]);
+  const autos = useMemo(() => titleAutos(blocks, pages), [blocks, pages]);
   const inking = interactive && !!props.ink;
   const stamping = interactive && !!props.stampTool;
   const drawing = interactive && (!!props.drawBox || inking);
@@ -893,6 +894,7 @@ export default function ExamCanvas(props: Props) {
             meta={meta}
             mode={mode}
             totalPoints={totalPoints}
+            auto={autos.get(b.id)}
             sheet={sheetInfo}
             zoom={zoom}
             selected={b.id === selectedId}

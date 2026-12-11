@@ -783,6 +783,8 @@ a {
   box-shadow: var(--ui-field-edge);
 }
 .ui-group .ui-track, .ui-group .bg-track { background-color: var(--color-track); box-shadow: none; }
+/* (a switch that is on keeps its colour in a group: the rule above would make it grey like an off one) */
+.ui-group .bg-track[role="switch"]:checked { background-color: var(--color-switch); }
 
 /* Menus of the editor: the Labs' light menu, a hairline and a deep soft shadow */
 .ui-menu {

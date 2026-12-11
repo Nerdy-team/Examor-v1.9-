@@ -5,7 +5,8 @@ import type { ToolAction } from "@/app/_lib/tools";
 // Wider than any page: the box is fitted between the page's margins (useExam.addBlock).
 const PAGE_WIDE = 10000;
 
-const action: ToolAction = { kind: "block", type: "textbox", preset: { width: PAGE_WIDE, sizing: "auto-height" } };
+export const freeQuestionAction: ToolAction = { kind: "block", type: "textbox", preset: { width: PAGE_WIDE, sizing: "auto-height" } };
+const action = freeQuestionAction;
 
 // A free question: a text box from one margin to the other that grows with its text. While typing in it (or in
 // any text box), the question types of Insert → Questions go inside it, at the cursor (textSnippets.ts).

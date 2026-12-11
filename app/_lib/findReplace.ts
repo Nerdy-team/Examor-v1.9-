@@ -6,6 +6,7 @@ import { fieldKey, fieldPatch, fieldValue, type EditField } from "./editRegions"
 import { deleteRange, insertRich, parseRich, plainText, replaceMatches, serializeRich, styleAt } from "./richText";
 import { isFixedTable } from "./table/model";
 import { docFromParagraphs, docParagraphs, richFromDoc, textboxDoc } from "./textboxDoc";
+import { matchSides } from "./match";
 import type { Block } from "./types";
 import type { BlockPatch } from "./useExam";
 
@@ -27,7 +28,10 @@ export function textFields(b: Block): EditField[] {
     case "open":
       return [{ kind: "text" }, { kind: "context" }, { kind: "answer" }, ...(b.parts ?? []).flatMap((_, i): EditField[] => [{ kind: "part", i }, { kind: "partAnswer", i }])];
     case "match":
-      return [{ kind: "text" }, ...b.pairs.flatMap((_, i): EditField[] => [{ kind: "left", i }, { kind: "right", i }])];
+    {
+      const s = matchSides(b);
+      return [{ kind: "text" }, ...list(s.left.length, (i) => ({ kind: "left", i })), ...list(s.right.length, (i) => ({ kind: "right", i }))];
+    }
     case "order":
       return [{ kind: "text" }, ...list(b.items.length, (i) => ({ kind: "item", i }))];
     case "classify":

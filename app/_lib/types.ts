@@ -144,7 +144,14 @@ interface BlockBase {
 
 // ---- Questions (they have points and a correct answer) ----
 
-export interface McqBlock extends BlockBase {
+// What every question has besides its content: its style (Templates → Style). "titled": its question line in bold on a band at the top
+// (a light shade of `boxColor`), with a line under it, and the whole question in a frame of that colour (titledBox.ts). Missing = no frame.
+interface QuestionBase extends BlockBase {
+  boxStyle?: "titled";
+  boxColor?: string; // missing = TITLED_COLOR
+}
+
+export interface McqBlock extends QuestionBase {
   type: "mcq";
   text: string;
   options: string[];
@@ -153,7 +160,17 @@ export interface McqBlock extends BlockBase {
   multi?: boolean; // several correct answers: square boxes, the answers are in `corrects`
   corrects?: number[];
   columns?: number; // options side by side, 1–4 (missing = 1)
+  look?: McqLook; // how the options are shown and answered (mcqLooks.ts); missing = "simple"
+  numbering?: McqNumbering; // what is written before each option; missing = "letters"
 }
+
+// "simple": a circle (a box with several answers) before each option; "oval" / "frame" / "pill": each option in a shape the student
+// colours; "xbox": a box before it for a cross; "xend": the box at the end of its column; "table": the options in a row of cells, with an
+// empty cell under each for the cross; "circle": nothing to fill (the student circles the answer); "brackets": "( )" before it;
+// "inline": on one line, between slashes (the student underlines the answer).
+export type McqLook = "simple" | "oval" | "frame" | "pill" | "xbox" | "xend" | "table" | "circle" | "brackets" | "inline";
+// "letters": the exam's own (A B C, أ ب ج); "upper": A B C; "lower": a b c; "number": 1 2 3; "roman": i ii iii; "bullet": •; "dash": –.
+export type McqNumbering = "letters" | "upper" | "lower" | "number" | "roman" | "bullet" | "dash" | "none";
 
 export interface TrueFalseStatement {
   text: string;
@@ -161,7 +178,7 @@ export interface TrueFalseStatement {
   fix?: string; // the corrected statement, shown on the correction sheet (with `justify`)
 }
 
-export interface TrueFalseBlock extends BlockBase {
+export interface TrueFalseBlock extends QuestionBase {
   type: "truefalse";
   text: string;
   statements: TrueFalseStatement[];
@@ -170,7 +187,7 @@ export interface TrueFalseBlock extends BlockBase {
 }
 
 // Fill in the blank: answers are written in [brackets] inside `content`.
-export interface BlankBlock extends BlockBase {
+export interface BlankBlock extends QuestionBase {
   type: "blank";
   text: string;
   content: string;
@@ -182,31 +199,45 @@ export interface BlankBlock extends BlockBase {
 // What the student writes on: dotted lines, plain lines, squared paper, an empty frame, or nothing.
 export type AnswerStyle = "dotted" | "lines" | "grid" | "box" | "none";
 
-// Match each item on the left with one on the right. `order` is the order in which the right
-// items are printed (indexes into `pairs`), so the matches aren't side by side.
+// Match the items of two columns. The columns may differ in length, and an item may go with several of the other column (`links`, drawn
+// on the page). `order` is the order in which the right items are printed (indexes into `right`), so the matches aren't side by side.
+// Older files keep `pairs` (row i's left item goes with its right item); read a block through matchSides (_lib/match.ts).
 export interface MatchPair {
   left: string;
   right: string;
 }
 
-export interface MatchBlock extends BlockBase {
+export interface MatchBlock extends QuestionBase {
   type: "match";
   text: string;
-  pairs: MatchPair[];
+  pairs?: MatchPair[]; // older files (and presets): replaced by left / right / links on the first change
+  left?: string[];
+  right?: string[];
+  links?: [number, number][]; // the right answers: [left index, right index]
   order: number[];
   points: number;
+  look?: MatchLook; // how the student answers (Matching → Templates): missing = lines between dots
 }
+
+// The answer styles of Matching: lines between dots, items in frames, the letter in a box after each item, an answer table, a grid of
+// ticks, the pairs written on a line.
+export type MatchLook = "dots" | "cards" | "box" | "table" | "grid" | "line";
 
 // Put items back in order. `items` is the right order, `order` the mixed-up printed order.
 // "list": a box before each item for its rank; "sentence": mixed-up words to write as a sentence.
-export interface OrderBlock extends BlockBase {
+export interface OrderBlock extends QuestionBase {
   type: "order";
   text: string;
   items: string[];
   order: number[];
   points: number;
   style?: "list" | "sentence"; // missing = "list"
+  look?: OrderLook; // how the student answers: missing = a box before each item (a list), slashes between the words (a sentence)
 }
+
+// The answer styles of "Put in order": a list ranks its items (a box before or after them, a circle, brackets, a dotted line, a table,
+// letters joined by arrows); a sentence shows its words between slashes (no look) or on tiles.
+export type OrderLook = "box" | "boxEnd" | "circle" | "brackets" | "dots" | "table" | "chain" | "tiles";
 
 // Sort words into categories: the words are given in a box, the student fills a table.
 export interface ClassifyGroup {
@@ -214,14 +245,20 @@ export interface ClassifyGroup {
   items: string[];
 }
 
-export interface ClassifyBlock extends BlockBase {
+export interface ClassifyBlock extends QuestionBase {
   type: "classify";
   text: string;
   groups: ClassifyGroup[];
   points: number;
   hideBank?: boolean; // don't print the box of words (the student finds them, e.g. in a text)
   bankHint?: string; // on screen only (withHints, never saved): the ghost of the empty box of words, "… / … / …"
+  look?: ClassifyLook; // how the student answers (Sort into groups → Templates): missing = a table with a column per category
+  extra?: string[]; // words of the box in no category (typed in the box on the page, not given a category yet: traps)
 }
+
+// The answer styles of Sort into groups: a table, a box per category, a table of ticks (a row per word), the numbers of the words under
+// each category, lines from each word to its category, the category written after each word.
+export type ClassifyLook = "table" | "boxes" | "tick" | "numbers" | "link" | "write";
 
 // A sub-question of an open question: "a)", "b)"...
 export interface OpenPart {
@@ -232,7 +269,7 @@ export interface OpenPart {
   points: number;
 }
 
-export interface OpenBlock extends BlockBase {
+export interface OpenBlock extends QuestionBase {
   type: "open";
   text: string;
   lines: number; // answer lines for the student
@@ -252,7 +289,8 @@ export type PartNumbering = "a" | "i" | "1" | "none";
 export type TextStyle = "title" | "heading" | "body";
 
 // Look of a title / heading: a plain text, or a modern decoration around it.
-export type HeadingDecor = "plain" | "underline" | "bar" | "band" | "pill" | "boxed" | "rule";
+// (numbox … thinline: the Task title templates added 2026-12, headingDesigns.ts)
+export type HeadingDecor = "plain" | "underline" | "bar" | "band" | "pill" | "boxed" | "rule" | "numbox" | "arrow" | "scroll" | "target" | "ornament" | "button" | "thinline";
 
 // Alignment of a paragraph of text.
 export type ParagraphAlign = "left" | "center" | "right" | "justify";
@@ -274,6 +312,8 @@ export interface TextBlock extends BlockBase, TextParagraphFormat {
   style: TextStyle;
   decor?: HeadingDecor; // missing = "plain"
   accent?: string; // color of the decoration
+  showPoints?: boolean; // a title followed by the points of the questions under it ("(06 pts)"), added up by itself
+  points?: number; // the points of the exercise as the teacher typed them (only what the title shows); missing = the total of its questions
 }
 
 export interface EquationBlock extends BlockBase {
@@ -460,6 +500,9 @@ export interface TextboxBlock extends BlockBase {
   // "auto-height" = the width it was given, as tall as the text (no empty room under it); missing = "fixed": the size it was given,
   // taller only when the text needs it.
   sizing?: TextboxSizing;
+  // "titled" (Free question → Templates): the first paragraph is the question, in bold on a band at the top (a light shade of `border`),
+  // with a line under it; the context is under the band (titledBox.ts). Missing = a plain box.
+  look?: "titled";
 }
 
 export type TextboxSizing = "auto-width" | "auto-height" | "fixed";

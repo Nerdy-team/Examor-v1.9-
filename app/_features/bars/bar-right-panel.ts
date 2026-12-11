@@ -1,25 +1,25 @@
 import type { Bar } from "@/app/_features/core/types";
 import { activeInspectorGroup } from "@/app/_features/groups/group-active-inspector";
-import { libraryGroup } from "@/app/_features/groups/group-library";
 import { propertiesGroup } from "@/app/_features/groups/group-properties";
-import { tabsGroup } from "@/app/_features/groups/group-tabs";
-import { stripLibraryToggle } from "@/app/_features/toggles/strip-library";
-import { stripPropertiesToggle } from "@/app/_features/toggles/strip-properties";
+import { rightHeaderGroup } from "@/app/_features/groups/group-right-header";
+import { templatesGroup } from "@/app/_features/groups/group-templates";
 
+// The right panel: hidden until a feature (Templates) or a block (Properties) is chosen; closed only by its Close button or Ctrl+].
 export const rightPanelBar: Bar = {
   id: "bar.right-panel",
   position: "right",
   order: 30,
   collapse: {
-    width: 272,
+    width: 288,
     minWidth: 240,
     maxWidth: 640,
     label: "Properties panel",
     hide: "Hide properties panel",
     show: "Show properties panel",
     hotkey: "Ctrl+]",
-    strip: [stripPropertiesToggle, stripLibraryToggle],
+    closedWidth: 0,
+    edgeTab: false,
   },
   className: "flex flex-col",
-  groups: [tabsGroup, activeInspectorGroup, propertiesGroup, libraryGroup],
+  groups: [rightHeaderGroup, templatesGroup, activeInspectorGroup, propertiesGroup],
 };

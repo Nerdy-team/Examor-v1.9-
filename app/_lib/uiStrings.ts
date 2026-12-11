@@ -7,6 +7,7 @@ import { PROBA_AR, PROBA_FR } from "@/app/_lib/proba/strings";
 import { RIBBON_AR, RIBBON_FR } from "@/app/_lib/ribbon/strings";
 import { SHAPES_AR, SHAPES_FR } from "@/app/_lib/shapes/strings";
 import { TABLE_AR, TABLE_FR } from "@/app/_lib/table/strings";
+import { RAIL_AR, RAIL_FR } from "@/app/_features/rail/strings";
 import { MATHGRAPH_AR, MATHGRAPH_FR } from "@/app/_lib/mathGraphStrings";
 import { CHART_AR, CHART_FR } from "@/app/_lib/chart/strings";
 import { IMAGE_STUDIO_AR, IMAGE_STUDIO_FR } from "@/app/_lib/imageStudio/strings";
@@ -2732,6 +2733,8 @@ export const AR: Record<string, string> = {
 };
 
 // Molecule Studio (app/_molecule/strings.ts)
+Object.assign(FR, RAIL_FR);
+Object.assign(AR, RAIL_AR);
 Object.assign(FR, MOLECULE_FR);
 Object.assign(AR, MOLECULE_AR);
 

@@ -1,12 +1,11 @@
 "use client";
 
 import { ChartColumn, PencilLine } from "lucide-react";
-import type { ReactNode } from "react";
-import { DEFAULT_ACCENT } from "@/app/_lib/blockLayout";
+import { decorAccent } from "@/app/_lib/headingDesigns";
 import { readChart } from "@/app/_lib/chart/types";
 import { docFromRich } from "@/app/_lib/textboxDoc";
 import { plainText } from "@/app/_lib/richText";
-import type { ExamMeta, HeaderBlock, HeaderFields, HeaderStyle, HeadingDecor, ImageBlock, Lang, TextBlock, TextboxBlock } from "@/app/_lib/types";
+import type { ExamMeta, HeaderBlock, HeaderFields, HeaderStyle, ImageBlock, Lang, TextBlock, TextboxBlock } from "@/app/_lib/types";
 import { useT } from "@/app/_lib/uiLang";
 import { HEADER_DESIGNS, isDesignStyle } from "@/app/_lib/headerDesigns";
 import { HeaderPicker, type HeaderPickItem } from "../HeaderPicker";
@@ -15,7 +14,8 @@ import { HeaderThumb, demoHeader } from "../HeaderThumb";
 import { ColorGrid } from "../rich/FormatBar";
 import { CaptionControls } from "./CaptionControls";
 import { FigureEditor } from "./FigureEditor";
-import { ChoiceGrid, Field, Group, NumberInput, RichInput, Row, Segmented, SmallButton, TextInput, Toggle } from "./fields";
+import { AccentSwatches, TitlePoints } from "./TitleControls";
+import { Field, Group, NumberInput, RichInput, Row, Segmented, SmallButton, TextInput, Toggle } from "./fields";
 import type { OnChange } from "./QuestionEditors";
 
 // A text box: its text, and where it sits in the box. Font, size and alignment: Home → Formatting.
@@ -41,7 +41,7 @@ export function TextboxEditor({ b, onChange }: { b: TextboxBlock; onChange: OnCh
   );
 }
 
-export function TextEditor({ b, onChange }: { b: TextBlock; onChange: OnChange }) {
+export function TextEditor({ b, lang, total, onChange }: { b: TextBlock; lang: Lang; total: number; onChange: OnChange }) {
   const t = useT();
   return (
     <>
@@ -59,18 +59,14 @@ export function TextEditor({ b, onChange }: { b: TextBlock; onChange: OnChange }
       <Field label={t("Text")}>
         <RichInput value={b.text} onChange={(text) => onChange({ text }, "text")} rows={b.style === "body" ? 5 : 2} multiline={b.style === "body"} />
       </Field>
-      {b.style !== "body" && (
-        <Group>
-          <Field group label={t("Look")}>
-            <ChoiceGrid value={b.decor ?? "plain"} onChange={(decor) => onChange({ decor }, "decor")} options={decorOptions(t, b.accent ?? DEFAULT_ACCENT)} />
-          </Field>
-          {(b.decor ?? "plain") !== "plain" && (
-            <Field group label={t("Accent color")}>
-              <ColorGrid value={b.accent ?? DEFAULT_ACCENT} onChange={(accent) => onChange({ accent }, "accent")} />
-            </Field>
-          )}
+      {/* (the look of a title is chosen in Templates: Task title) */}
+      {b.style !== "body" && (b.decor ?? "plain") !== "plain" && (
+        <Group title={t("Accent color")} label={t("Accent color")}>
+          <AccentSwatches b={b} value={decorAccent(b)} onChange={(accent) => onChange({ accent }, "accent")} />
         </Group>
       )}
+      {/* (the points of an exercise: a Task title) */}
+      {b.style === "heading" && <TitlePoints b={b} total={total} lang={lang} onChange={onChange} />}
     </>
   );
 }
@@ -182,27 +178,4 @@ export function HeaderEditor({ b, meta, totalPoints, onChange }: { b: HeaderBloc
   );
 }
 
-type Tr = ReturnType<typeof useT>;
 
-// The heading looks, each with a small drawing in the chosen accent color.
-function decorOptions(t: Tr, accent: string): { value: HeadingDecor; label: string; preview: ReactNode }[] {
-  const word = <span className="text-[11px] font-bold text-ink">Exercice 1</span>;
-  return [
-    { value: "plain", label: t("Plain"), preview: word },
-    { value: "underline", label: t("Underline"), preview: <span className="border-b-[3px] pb-px text-[11px] font-bold text-ink" style={{ borderColor: accent }}>Exercice 1</span> },
-    { value: "bar", label: t("Side bar"), preview: <span className="border-s-[3px] ps-1 text-[11px] font-bold text-ink" style={{ borderColor: accent }}>Exercice 1</span> },
-    { value: "band", label: t("Band"), preview: <span className="w-full rounded px-1.5 py-1 text-start text-[11px] font-bold text-white" style={{ background: accent }}>Exercice 1</span> },
-    { value: "pill", label: t("Pill"), preview: <span className="rounded-full px-2 py-0.5 text-[11px] font-bold text-white" style={{ background: accent }}>Exercice 1</span> },
-    { value: "boxed", label: t("Box"), preview: <span className="w-full rounded border-[1.5px] px-1.5 py-0.5 text-start text-[11px] font-bold text-ink" style={{ borderColor: accent, background: `${accent}14` }}>Exercice 1</span> },
-    {
-      value: "rule",
-      label: t("Line"),
-      preview: (
-        <span className="flex w-full items-center gap-1 px-1">
-          {word}
-          <span className="h-px flex-1" style={{ background: accent }} />
-        </span>
-      ),
-    },
-  ];
-}

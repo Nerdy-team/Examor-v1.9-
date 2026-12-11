@@ -1,14 +1,16 @@
 "use client";
 
 import { Fragment } from "react";
-import { Group, Image as KImage, Line, Path, Rect, Shape, Text } from "react-konva";
+import { Circle, Group, Image as KImage, Line, Path, Rect, Shape, Text } from "react-konva";
 import { boxFillPath, boxLines } from "@/app/_lib/boxBorder";
 import StudioShapes from "@/app/_components/shapes/StudioShapes";
 import { isRtl } from "@/app/_lib/i18n";
-import { DEFAULT_ACCENT, TABLE_HEADER_FILL, layoutImageCaption, layoutTable, layoutText, layoutTextbox, tableFrame, type ListMarker, type ParagraphBox } from "@/app/_lib/blockLayout";
+import { TABLE_HEADER_FILL, layoutImageCaption, layoutTable, layoutText, layoutTextbox, tableFrame, type Decoration, type ListMarker, type ParagraphBox } from "@/app/_lib/blockLayout";
+import { decorAccent, lighten, shade, type TitleAuto } from "@/app/_lib/headingDesigns";
 import type { TableLine } from "@/app/_lib/table/model";
 import { useImage } from "@/app/_lib/images";
 import { svgUrl } from "@/app/_lib/library";
+import { bandFill, isTitled, titledColor } from "@/app/_lib/titledBox";
 import { plainText, serializeRich } from "@/app/_lib/richText";
 import type { EquationBlock, ExamMeta, ImageBlock, TableBlock, TextBlock, TextboxBlock, ViewMode } from "@/app/_lib/types";
 import { INK, RichText, tint } from "./shared";
@@ -34,14 +36,105 @@ function Marker({ m, dy = 0, rtl }: { m: ListMarker; dy?: number; rtl: boolean }
   return <RichText lines={[m.line]} x={m.x} y={m.y + dy} width={m.width} rtl={rtl} align={rtl ? "right" : "left"} />;
 }
 
-export function TextView({ b, meta }: { b: TextBlock; meta: ExamMeta }) {
-  const L = layoutText(b, meta);
+// A leaf with a curl (the ornaments of a title), in a 24 × 16 box, its tip on the right.
+const LEAF = "M10 8C13 2.5 19.5 2.5 24 8C19.5 13.5 13 13.5 10 8ZM9 9C7 13 3.5 14 1 12.5C3 11.5 6 10.3 9 9Z";
+const CURL = "M10 8C6.5 8 3.5 5.5 4.2 3.2C4.9 1.2 7.8 1.6 7.4 3.8";
+
+// An ornament of a title: its tip towards the words (`towardsRight`).
+function Ornament({ x, y, width, height, towardsRight, color }: { x: number; y: number; width: number; height: number; towardsRight: boolean; color: string }) {
+  const sx = (towardsRight ? 1 : -1) * (width / 24);
+  const props = { x: towardsRight ? x : x + width, y, scaleX: sx, scaleY: height / 16, listening: false };
+  return (
+    <>
+      <Path data={LEAF} fill={color} {...props} />
+      <Path data={CURL} stroke={color} strokeWidth={1.3} strokeScaleEnabled={false} lineCap="round" {...props} />
+    </>
+  );
+}
+
+// The drawings of the Task title templates (headingDesigns.ts): a number box, an arrow, a scroll, a target, ornaments, a button, a
+// thin line. `font`: the family the number of the box is written in.
+function TitleDesign({ d, accent, font }: { d: Decoration; accent: string; font: string }) {
+  const dark = shade(accent, 0.55);
+  switch (d.kind) {
+    case "numbox":
+      return (
+        <>
+          <Rect x={d.x} y={d.y} width={d.width} height={d.height} fill={lighten(accent, 0.84)} listening={false} />
+          {d.box && (
+            <>
+              <Rect x={d.box.x} y={d.box.y} width={d.box.width} height={d.box.height} fill={accent} listening={false} />
+              <Text x={d.box.x} y={d.box.y} width={d.box.width} height={d.box.height} text={d.box.text ?? ""} align="center" verticalAlign="middle" fontFamily={font} fontStyle="bold" fontSize={Math.round(d.box.height * 0.5)} fill="#ffffff" listening={false} />
+            </>
+          )}
+        </>
+      );
+    case "arrow": {
+      const { x, y, width: w, height: h } = d;
+      // (pointing at the words: to the right in French, to the left in Arabic)
+      const pts = d.rtl ? [x + w, y, x, y + h / 2, x + w, y + h] : [x, y, x + w, y + h / 2, x, y + h];
+      return <Line points={pts} closed fill={accent} listening={false} />;
+    }
+    case "target": {
+      const r = d.width / 2;
+      return (
+        <>
+          <Circle x={d.x + r} y={d.y + r} radius={r - 0.9} stroke={accent} strokeWidth={1.6} listening={false} />
+          <Circle x={d.x + r} y={d.y + r} radius={r * 0.42} fill={accent} listening={false} />
+        </>
+      );
+    }
+    case "ornament":
+      return (
+        <>
+          <Ornament x={d.x} y={d.y} width={d.width} height={d.height} towardsRight={!d.rtl} color={accent} />
+          {d.box && <Ornament x={d.box.x} y={d.box.y} width={d.box.width} height={d.box.height} towardsRight={!!d.rtl} color={accent} />}
+        </>
+      );
+    case "scroll": {
+      const { x, y, width: w, height: h } = d;
+      return (
+        <>
+          {d.box && d.box.width > 12 && <Line points={[d.box.x, d.box.y, d.box.x + d.box.width, d.box.y]} stroke={dark} strokeWidth={1.5} listening={false} />}
+          <Rect
+            x={x + 6}
+            y={y}
+            width={w - 12}
+            height={h}
+            stroke={dark}
+            strokeWidth={1.5}
+            fillLinearGradientStartPoint={{ x: 0, y: 0 }}
+            fillLinearGradientEndPoint={{ x: w - 12, y: 0 }}
+            fillLinearGradientColorStops={[0, lighten(accent, 0.45), 1, lighten(accent, 0.8)]}
+            listening={false}
+          />
+          {/* the two rolled ends: up on one side, down on the other */}
+          <Rect x={x + w - 13} y={y - 5} width={10} height={h + 5} cornerRadius={5} fill={lighten(accent, 0.6)} stroke={dark} strokeWidth={1.5} listening={false} />
+          <Circle x={x + w - 8} y={y - 1.5} radius={2.6} stroke={dark} strokeWidth={1.2} listening={false} />
+          <Rect x={x + 3} y={y} width={10} height={h + 5} cornerRadius={5} fill={lighten(accent, 0.35)} stroke={dark} strokeWidth={1.5} listening={false} />
+          <Circle x={x + 8} y={y + h + 1.5} radius={2.6} stroke={dark} strokeWidth={1.2} listening={false} />
+        </>
+      );
+    }
+    case "button":
+      return <Rect x={d.x} y={d.y} width={d.width} height={d.height} fill={accent} stroke={shade(accent, 0.3)} strokeWidth={1} cornerRadius={6} shadowColor="#000000" shadowOpacity={0.18} shadowBlur={2} shadowOffsetY={1} listening={false} />;
+    case "thinline":
+      return <Rect x={d.x} y={d.y} width={d.width} height={d.height} fill={accent} listening={false} />;
+    default:
+      return null;
+  }
+}
+
+// `auto`: what a Task title shows by itself (the number of its box, its points), from the exam.
+export function TextView({ b, meta, auto }: { b: TextBlock; meta: ExamMeta; auto?: TitleAuto }) {
+  const L = layoutText(b, meta, auto);
   const rtl = L.rtl;
-  const accent = b.accent ?? DEFAULT_ACCENT;
+  const accent = decorAccent(b);
   const d = L.deco;
   return (
     <>
       {L.box && <ParagraphBackdrop box={L.box} />}
+      {d && <TitleDesign d={d} accent={accent} font={L.spec.font.family} />}
       {d?.kind === "underline" && <Rect x={d.x} y={d.y} width={d.width} height={d.height} fill={accent} cornerRadius={2} listening={false} />}
       {d?.kind === "bar" && <Rect x={d.x} y={d.y} width={d.width} height={d.height} fill={accent} cornerRadius={2} listening={false} />}
       {d?.kind === "band" && <Rect x={d.x} y={d.y} width={d.width} height={d.height} fill={accent} cornerRadius={6} listening={false} />}
@@ -72,12 +165,25 @@ export function TextView({ b, meta }: { b: TextBlock; meta: ExamMeta }) {
 // hint (neither is printed).
 // While it is typed in (`frameOnly`), the editor over it shows the words: only the fill and the border are drawn here, under
 // it (the editor is see-through, so shapes and images over the box stay in sight).
+// A titled box (titledBox.ts) has its first paragraph on a band, a light shade of its colour, with a line under it.
 export function TextboxView({ b, meta, interactive, frameOnly }: { b: TextboxBlock; meta: ExamMeta; interactive: boolean; frameOnly?: boolean }) {
-  const hint = interactive && !plainText(b.text).trim() ? serializeRich([{ text: meta.lang === "ar" ? "اكتب هنا…" : "Tapez ici…", style: { color: "#9ca3af" } }]) : undefined;
+  const titled = isTitled(b);
+  const ar = meta.lang === "ar";
+  const grey = (text: string) => serializeRich([{ text, style: { color: "#9ca3af" } }]);
+  const hint = !interactive || plainText(b.text).trim() ? undefined : titled ? [grey(ar ? "اكتب السؤال هنا…" : "Tapez la question ici…"), grey(ar ? "اكتب السياق هنا…" : "Tapez le contexte ici…")] : grey(ar ? "اكتب هنا…" : "Tapez ici…");
   const L = layoutTextbox(b, meta, hint);
+  const fill = boxFillPath(b, b.layout.width, L.height);
   return (
     <>
-      {b.background && <Path data={boxFillPath(b, b.layout.width, L.height)} fill={b.background} listening={false} />}
+      {b.background && <Path data={fill} fill={b.background} listening={false} />}
+      {titled && L.band !== undefined && (
+        <>
+          <Group clip={{ x: -2, y: -2, width: b.layout.width + 4, height: L.band + 2 }} listening={false}>
+            <Path data={fill} fill={bandFill(b)} />
+          </Group>
+          <Line points={[0, L.band, b.layout.width, L.band]} stroke={titledColor(b)} strokeWidth={b.borderWidth ?? 1} listening={false} />
+        </>
+      )}
       {b.border ? (
         boxLines(b, b.layout.width, L.height).map((l, i) => (
           <Path

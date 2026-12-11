@@ -24,6 +24,7 @@ import ChromeBar from "./ChromeBar";
 import DeletePageDialog from "./DeletePageDialog";
 import InlineEditor from "./InlineEditor";
 import PageStrip from "./PageStrip";
+import { SlotPortal, SlotTarget } from "../slots";
 import SubQuestionButton from "./SubQuestionButton";
 import TextboxEditor from "./TextboxEditor";
 import type { StyleMark } from "@/app/_lib/textboxEditor";
@@ -427,15 +428,19 @@ export default function Workspace(props: Props) {
 
   return (
     <div className="flex h-full">
-      <PageStrip
-        pages={pages}
-        blocks={doc.blocks}
-        heights={heights}
-        activeIndex={activePage}
-        onJump={scrollToPage}
-        onAddPage={props.onAddPage}
-        onDeletePage={setAskDelete}
-      />
+      {/* The thumbnails are drawn in the Page panel on the left (its "pages" place), while that panel is open */}
+      <SlotPortal name="pages">
+        <PageStrip
+          variant="panel"
+          pages={pages}
+          blocks={doc.blocks}
+          heights={heights}
+          activeIndex={activePage}
+          onJump={scrollToPage}
+          onAddPage={props.onAddPage}
+          onDeletePage={setAskDelete}
+        />
+      </SlotPortal>
 
       <div className="relative min-w-0 flex-1">
         <div
@@ -617,6 +622,7 @@ export default function Workspace(props: Props) {
                     onNext={props.onEditNext}
                     onEnter={props.onEditEnter}
                     selectAll={!!editing.selectAll}
+                    onPatch={(patch) => props.onPatch(editBlock.id, patch, "bank")}
                     onDone={() => props.onEditDone(editBlock.id)}
                   />
                 )}
@@ -757,7 +763,9 @@ export default function Workspace(props: Props) {
                   keyboardOpen={props.mathKeyboard} onToggleKeyboard={props.onToggleMathKeyboard} />
               </div>
             )}
-            <div className="flex min-w-max flex-1 justify-end">
+            <div className="flex min-w-max flex-1 items-end justify-end gap-2">
+              {/* (the Exam | Correction switch is drawn here) */}
+              <SlotTarget name="zoom-start" className="pointer-events-auto flex items-end empty:hidden" />
               <ZoomBar
                 zoom={zoom}
                 fitMode={fitMode}
@@ -767,7 +775,8 @@ export default function Workspace(props: Props) {
                 onFitWidth={() => fitTo(true)}
                 onToggleGuides={() => setShowGuides(!showGuides)}
                 // (the folded zoom, the row's padding and gaps: 166px; + the tool bar as wide as it is now, or it would wrap)
-                reserved={166 + (tableTools ? 314 : props.tool === "draw" ? 308 : 240)}
+                // (+ the Exam | Correction switch beside it: 150px)
+                reserved={166 + 150 + (tableTools ? 314 : props.tool === "draw" ? 308 : 240)}
               />
             </div>
           </div>

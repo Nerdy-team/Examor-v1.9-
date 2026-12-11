@@ -1,6 +1,6 @@
 "use client";
 
-import { Circle, Group, Line, Rect, Shape } from "react-konva";
+import { Circle, Ellipse, Group, Line, Rect, Shape } from "react-konva";
 import {
   CHOICE_W,
   GRID_STEP,
@@ -8,7 +8,9 @@ import {
   answerTextTop,
   dottedLineY,
   layoutBlank,
+  blockHeight,
   layoutMcq,
+  questionBand,
   layoutOpen,
   layoutTrueFalse,
   type AnswerArea,
@@ -18,8 +20,9 @@ import {
 } from "@/app/_lib/blockLayout";
 import { mcqAnswers } from "@/app/_lib/blocks";
 import { words } from "@/app/_lib/i18n";
-import type { AnswerStyle, BlankBlock, ExamMeta, McqBlock, OpenBlock, TrueFalseBlock, ViewMode } from "@/app/_lib/types";
-import { OneLine, RichText } from "./shared";
+import { TITLED_COLOR, TITLED_RADIUS, bandOf } from "@/app/_lib/titledBox";
+import type { AnswerStyle, BlankBlock, ExamMeta, McqBlock, OpenBlock, QuestionBlock, TrueFalseBlock, ViewMode } from "@/app/_lib/types";
+import { INK, OneLine, RichText, tint } from "./shared";
 
 export interface ViewProps<B> {
   b: B;
@@ -33,10 +36,13 @@ export function Title({ box, width, rtl }: { box: TextBox; width: number; rtl: b
   return <RichText lines={box.lines} x={PAD} y={box.y} width={width - PAD * 2} rtl={rtl} />;
 }
 
+// The options in their look (mcqLooks.ts). On the correction sheet the right ones are filled in, in the answer colour: the circle / box,
+// a cross in the box or the cell, the shape coloured as the student would, a ring round the words, the words underlined.
 export function McqView({ b, n, meta, mode }: ViewProps<McqBlock>) {
   const L = layoutMcq(b, n, meta);
   const { rtl, body, keyColor } = L.F;
   const answers = mcqAnswers(b);
+  const look = L.look;
 
   return (
     <>
@@ -44,19 +50,90 @@ export function McqView({ b, n, meta, mode }: ViewProps<McqBlock>) {
       {L.options.map((o, i) => {
         const isKey = mode === "key" && answers.includes(i);
         const cy = o.y + body.line / 2;
+        const words = <RichText lines={o.lines} x={o.x} y={o.y} width={o.width} rtl={rtl} align={o.align} recolor={isKey ? [body.font.color, keyColor] : undefined} />;
+        const f = o.frame;
+        let mark: React.ReactNode = null;
+        if (f && look === "oval") mark = <Ellipse x={f.x + f.width / 2} y={f.y + f.height / 2} radiusX={f.width / 2} radiusY={f.height / 2} stroke={isKey ? keyColor : INK} strokeWidth={isKey ? 2 : 1.2} fill={isKey ? tint(keyColor, "1f") : undefined} listening={false} />;
+        else if (f && (look === "frame" || look === "pill"))
+          mark = <Rect {...f} cornerRadius={look === "pill" ? f.height / 2 : 0} stroke={isKey ? keyColor : "#3b5ba5"} strokeWidth={isKey ? 2 : 1.4} fill={isKey ? tint(keyColor, "1f") : undefined} listening={false} />;
+        else if (f && o.cross && look === "table")
+          mark = (
+            <>
+              <Rect {...f} stroke={INK} strokeWidth={1} listening={false} />
+              <Rect {...o.cross} stroke={INK} strokeWidth={1} listening={false} />
+              {isKey && <Cross x={o.cross.x + o.cross.width / 2} y={o.cross.y + o.cross.height / 2} r={6} color={keyColor} />}
+            </>
+          );
+        else if (look === "xbox" || look === "xend")
+          mark = (
+            <>
+              <Rect x={o.markX - 6.5} y={cy - 6.5} width={13} height={13} stroke={isKey ? keyColor : INK} strokeWidth={1.2} listening={false} />
+              {isKey && <Cross x={o.markX} y={cy} r={4.5} color={keyColor} />}
+            </>
+          );
+        else if (look === "brackets")
+          mark = (
+            <>
+              <Shape
+                stroke={INK}
+                strokeWidth={1.2}
+                listening={false}
+                sceneFunc={(ctx, shape) => {
+                  const h = 7.5;
+                  ctx.beginPath();
+                  ctx.moveTo(o.markX - 5, cy - h);
+                  ctx.quadraticCurveTo(o.markX - 10, cy, o.markX - 5, cy + h);
+                  ctx.moveTo(o.markX + 5, cy - h);
+                  ctx.quadraticCurveTo(o.markX + 10, cy, o.markX + 5, cy + h);
+                  ctx.strokeShape(shape);
+                }}
+              />
+              {isKey && <Cross x={o.markX} y={cy} r={3.5} color={keyColor} />}
+            </>
+          );
+        else if (look === "circle" || look === "inline") {
+          // the words the student would ring (circle) or underline (inline)
+          const w = Math.min(o.width, Math.max(0, ...o.lines.map((l) => l.width)));
+          const x0 = o.x + (rtl ? o.width - w : 0);
+          const h = o.height;
+          if (isKey) mark = look === "circle" ? <Ellipse x={x0 + w / 2} y={o.y + h / 2} radiusX={w / 2 + 8} radiusY={h / 2 + 3} stroke={keyColor} strokeWidth={1.6} listening={false} /> : <Line points={[x0, o.y + h - 1, x0 + w, o.y + h - 1]} stroke={keyColor} strokeWidth={1.6} listening={false} />;
+        } else
+          mark = b.multi ? (
+            <CheckBox x={o.markX - 6.5} y={cy - 6.5} checked={isKey} color={keyColor} />
+          ) : (
+            <Circle x={o.markX} y={cy} radius={7} stroke={isKey ? keyColor : "#374151"} strokeWidth={1.2} fill={isKey ? keyColor : undefined} listening={false} />
+          );
         return (
           <Group key={i}>
-            {/* Several answers: square boxes to tick. One answer: circles. */}
-            {b.multi ? (
-              <CheckBox x={o.markX - 6.5} y={cy - 6.5} checked={isKey} color={keyColor} />
-            ) : (
-              <Circle x={o.markX} y={cy} radius={7} stroke={isKey ? keyColor : "#374151"} strokeWidth={1.2} fill={isKey ? keyColor : undefined} listening={false} />
-            )}
-            <RichText lines={o.lines} x={o.x} y={o.y} width={o.width} rtl={rtl} recolor={isKey ? [body.font.color, keyColor] : undefined} />
+            {mark}
+            {words}
+            {o.sep && <OneLine text="/" x={o.sep.x} y={o.y + (body.line - body.font.size) / 2} width={o.sep.width} size={body.font.size} family={body.font.family} color={body.font.color} rtl={rtl} align="center" />}
           </Group>
         );
       })}
     </>
+  );
+}
+
+// A cross (×) in the answer colour, in a box or a cell of the correction sheet.
+export function Cross({ x, y, r, color }: { x: number; y: number; r: number; color: string }) {
+  return <Line points={[x - r, y - r, x + r, y + r, x, y, x + r, y - r, x - r, y + r]} stroke={color} strokeWidth={2} lineCap="round" lineJoin="round" listening={false} />;
+}
+
+// The band and the frame of a question with the Titled box style (QuestionBase.boxStyle): its question line on the band, the rest under it.
+export function QuestionFrame({ b, n, meta }: { b: QuestionBlock; n: number; meta: ExamMeta }) {
+  const band = questionBand(b, n, meta);
+  if (band === null) return null;
+  const w = b.layout.width;
+  const h = blockHeight(b, n, meta);
+  const color = b.boxColor ?? TITLED_COLOR;
+  const r = TITLED_RADIUS;
+  return (
+    <Group listening={false}>
+      <Rect x={0} y={0} width={w} height={band} fill={bandOf(b.boxColor)} cornerRadius={[r, r, 0, 0]} />
+      <Line points={[0, band, w, band]} stroke={color} strokeWidth={1} />
+      <Rect x={0} y={0} width={w} height={h} stroke={color} strokeWidth={1} cornerRadius={r} />
+    </Group>
   );
 }
 

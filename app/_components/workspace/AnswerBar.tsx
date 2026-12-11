@@ -3,6 +3,7 @@
 import { MAX_OPTIONS, addOrderItem, addPair, insertOption, reshuffle } from "@/app/_lib/blocks";
 import type { EditField } from "@/app/_lib/editRegions";
 import { isRtl } from "@/app/_lib/i18n";
+import { MAX_MATCH, matchSides } from "@/app/_lib/match";
 import type { Lang, QuestionBlock } from "@/app/_lib/types";
 import { useT } from "@/app/_lib/uiLang";
 import type { BlockPatch } from "@/app/_lib/useExam";
@@ -34,7 +35,7 @@ export default function AnswerBar({ block: b, lang, onPatch, onEdit }: Props) {
   const newPair = () => {
     if (b.type !== "match") return;
     onPatch(addPair(b), "pairs");
-    onEdit({ kind: "left", i: b.pairs.length });
+    onEdit({ kind: "left", i: matchSides(b).left.length });
   };
   const newItem = () => {
     if (b.type !== "order") return;
@@ -58,13 +59,13 @@ export default function AnswerBar({ block: b, lang, onPatch, onEdit }: Props) {
           {(b.type === "match" || b.type === "order") && (
             <button
               className={addBtn}
-              onClick={() => onPatch(reshuffle(b.type === "match" ? b.pairs.length : b.items.length), "order")}
+              onClick={() => onPatch(reshuffle(b.type === "match" ? matchSides(b).right.length : b.items.length), "order")}
               title={ui("Mix the printed order again")}
             >
               ⤨ {ui("Mix")}
             </button>
           )}
-          {b.type === "match" && b.pairs.length < 12 && (
+          {b.type === "match" && Math.max(matchSides(b).left.length, matchSides(b).right.length) < MAX_MATCH && (
             <button className={addBtn} onClick={newPair} title={ui("Add a pair and type it on the page")}>
               + {ui("Pair")}
             </button>

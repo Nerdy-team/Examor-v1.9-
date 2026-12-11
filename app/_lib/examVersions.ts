@@ -1,6 +1,7 @@
 import { blockHeights, createBlock, isQuestion } from "./blocks";
 import { isFloating } from "./blockOrder";
 import { pageSize } from "./pageFormats";
+import { permuteMatch } from "./match";
 import { mixedOrder, seededRandom } from "./shuffle";
 import type { Block, ExamDoc, Lang } from "./types";
 
@@ -34,8 +35,7 @@ export function mixChoices(b: Block, seed: string): Block {
     case "truefalse":
       return b.statements.length < 2 ? b : { ...b, statements: permute(b.statements, mixedOrder(b.statements.length, random)) };
     case "match": {
-      if (b.pairs.length < 2) return b;
-      return { ...b, pairs: permute(b.pairs, mixedOrder(b.pairs.length, random)), order: mixedOrder(b.pairs.length, random) };
+      return permuteMatch(b, random);
     }
     case "order":
       return b.items.length < 2 ? b : { ...b, order: mixedOrder(b.items.length, random) };

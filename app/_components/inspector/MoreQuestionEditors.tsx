@@ -2,7 +2,9 @@
 
 import { ChevronDown, ChevronUp, Shuffle } from "lucide-react";
 import { useEffect, useState } from "react";
-import { addOrderItem, addPair, removeOrderItem, removePair, reshuffle, setSentence } from "@/app/_lib/blocks";
+import { addOrderItem, removeOrderItem, reshuffle, setSentence } from "@/app/_lib/blocks";
+import { BANK_LOOKS, classifyLook } from "@/app/_lib/classifyLooks";
+import { MAX_MATCH, addItem, addPair, linkedLetters, matchSides, removeItem, rightLetter, setItem } from "@/app/_lib/match";
 import { plainText } from "@/app/_lib/richText";
 import { fixOrder } from "@/app/_lib/shuffle";
 import type { ClassifyBlock, MatchBlock, OrderBlock } from "@/app/_lib/types";
@@ -32,38 +34,49 @@ function MixAction({ onClick, title }: { onClick: () => void; title?: string }) 
   );
 }
 
-// Pairs that belong together, side by side. The paper prints the right column mixed up.
+// The two columns of a matching question, each with its own items (they may differ in length). The links between them are drawn on the
+// page (drag from a dot to a dot; click a link to take it away); each left item shows the letters it goes with. The paper prints the right
+// column mixed up.
 export function MatchEditor({ b, onChange }: { b: MatchBlock; onChange: OnChange }) {
   const t = useT();
-  const set = (i: number, side: "left" | "right", v: string) => onChange({ pairs: b.pairs.map((p, k) => (k === i ? { ...p, [side]: v } : p)) }, `pair${i}-${side}`);
-  const order = fixOrder(b.order, b.pairs.length);
-  const letter = (i: number) => String.fromCharCode(97 + order.indexOf(i));
+  const { left, right } = matchSides(b);
+  const order = fixOrder(b.order, right.length);
+  const letter = (i: number) => rightLetter(order.indexOf(i));
 
   return (
     <>
       <QuestionBasics b={b} onChange={onChange} />
-      <Field
-        group
-        label={t("Pairs")}
-        hint={t("Write each item next to its match. On the paper the right column is mixed up; the correction sheet draws the links.")}
-        action={<MixAction onClick={() => onChange(reshuffle(b.pairs.length), "order")} title={t("Mix the right column again")} />}
-      >
-        <div className="flex flex-col gap-1.5">
-          {b.pairs.map((p, i) => (
+      <Group title={t("Left column")} hint={t("Draw the links on the page: drag from a dot to a dot. Click a link to take it away.")}>
+        <div className="flex flex-col gap-1.5" data-match-left="">
+          {left.map((v, i) => {
+            const linked = linkedLetters(b, i);
+            return (
+              <div key={i} className="flex items-start gap-1">
+                <RowNumber>{i + 1}</RowNumber>
+                <RichInput value={v} placeholder={t("Item…")} onChange={(x) => onChange(setItem(b, "left", i, x), `left${i}`)} />
+                <span title={t("Links")} data-match-links={i} className={`grid h-7 min-w-9 shrink-0 place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums ${linked ? "text-emerald-700" : "text-faint"}`}>
+                  {linked ? `→ ${linked}` : "—"}
+                </span>
+                {left.length > 1 && <RemoveButton title={t("Remove")} onClick={() => onChange(removeItem(b, "left", i), "left")} />}
+              </div>
+            );
+          })}
+          {Math.max(left.length, right.length) < MAX_MATCH && <AddRowButton onClick={() => onChange(addPair(b), "pairs")}>{t("Add pair")}</AddRowButton>}
+          {left.length < MAX_MATCH && <AddRowButton onClick={() => onChange(addItem(b, "left"), "left")}>{t("Add item")}</AddRowButton>}
+        </div>
+      </Group>
+      <Group title={t("Right column")} action={<MixAction onClick={() => onChange(reshuffle(right.length), "order")} title={t("Mix the right column again")} />}>
+        <div className="flex flex-col gap-1.5" data-match-right="">
+          {right.map((v, i) => (
             <div key={i} className="flex items-start gap-1">
-              <RowNumber>{i + 1}</RowNumber>
-              <RichInput value={p.left} placeholder={t("Item…")} onChange={(v) => set(i, "left", v)} />
-              <span className="grid h-7 shrink-0 place-items-center text-xs text-faint" aria-hidden>
-                ↔
-              </span>
-              <RichInput value={p.right} placeholder={t("Match…")} onChange={(v) => set(i, "right", v)} />
               <RowNumber title={t("Printed as")}>{letter(i)}</RowNumber>
-              {b.pairs.length > 2 && <RemoveButton title={t("Remove")} onClick={() => onChange(removePair(b, i), "pairs")} />}
+              <RichInput value={v} placeholder={t("Match…")} onChange={(x) => onChange(setItem(b, "right", i, x), `right${i}`)} />
+              {right.length > 1 && <RemoveButton title={t("Remove")} onClick={() => onChange(removeItem(b, "right", i), "right")} />}
             </div>
           ))}
-          {b.pairs.length < MAX_ROWS && <AddRowButton onClick={() => onChange(addPair(b), "pairs")}>{t("Add pair")}</AddRowButton>}
+          {right.length < MAX_MATCH && <AddRowButton onClick={() => onChange(addItem(b, "right"), "right")}>{t("Add item")}</AddRowButton>}
         </div>
-      </Field>
+      </Group>
     </>
   );
 }
@@ -88,6 +101,7 @@ export function OrderEditor({ b, onChange }: { b: OrderBlock; onChange: OnChange
   return (
     <>
       <QuestionBasics b={b} onChange={onChange} />
+      <Group title={t("Items")}>
       <Field group label={t("Kind")}>
         <Segmented
           value={sentence ? "sentence" : "list"}
@@ -118,7 +132,7 @@ export function OrderEditor({ b, onChange }: { b: OrderBlock; onChange: OnChange
             />
           </Field>
           {b.items.length > 1 && (
-            <p className="rounded-[8px] bg-subtle px-2 py-1 text-xs leading-snug text-muted [overflow-wrap:anywhere]" dir="auto">
+            <p className="rounded-[8px] bg-track px-2 py-1 text-xs leading-snug text-muted [overflow-wrap:anywhere]" dir="auto">
               {order.map((i) => plainText(b.items[i])).join("  /  ")}
             </p>
           )}
@@ -145,6 +159,7 @@ export function OrderEditor({ b, onChange }: { b: OrderBlock; onChange: OnChange
           </div>
         </Field>
       )}
+      </Group>
     </>
   );
 }
@@ -160,10 +175,10 @@ export function ClassifyEditor({ b, onChange }: { b: ClassifyBlock; onChange: On
   return (
     <>
       <QuestionBasics b={b} onChange={onChange} />
-      <Field group label={t("Categories")} hint={t("One word per line. The correction sheet fills the table.")}>
+      <Group title={t("Categories")} hint={t("One word per line. The correction sheet fills in the answers.")}>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-1.5">
           {b.groups.map((g, i) => (
-            <div key={i} className="flex min-w-0 flex-col gap-1 rounded-[8px] border border-line p-1">
+            <div key={i} className="flex min-w-0 flex-col gap-1 rounded-[10px] bg-surface p-1 shadow-[0_0_0_0.5px_var(--color-line)]">
               <div className="flex items-center gap-1">
                 <TextInput value={g.name} placeholder={t("Category…")} ariaLabel={t("Category")} className="w-full font-semibold" onChange={(name) => setGroup(i, { name }, "name")} />
                 {b.groups.length > 2 && (
@@ -198,12 +213,42 @@ export function ClassifyEditor({ b, onChange }: { b: ClassifyBlock; onChange: On
             {t("Add category")}
           </AddRowButton>
         )}
-      </Field>
-      <Group>
-        <Toggle checked={!b.hideBank} onChange={(show) => onChange({ hideBank: !show }, "hideBank")} label={t("Give the words in a box")} hint={t("Off: the student finds the words (e.g. in a text).")} />
-        {!b.hideBank && <BankPreview words={b.groups.flatMap((g) => g.items)} />}
+        {/* Words of the box in no category (typed in the box on the page): traps */}
+        <ExtraWords b={b} onChange={onChange} />
+        {/* (the looks that list the words themselves have no box to take away) */}
+        {BANK_LOOKS.includes(classifyLook(b)) && (
+          <>
+            <Toggle checked={!b.hideBank} onChange={(show) => onChange({ hideBank: !show }, "hideBank")} label={t("Give the words in a box")} hint={t("Off: the student finds the words (e.g. in a text).")} />
+            {!b.hideBank && <BankPreview words={[...b.groups.flatMap((g) => g.items), ...(b.extra ?? [])]} />}
+          </>
+        )}
       </Group>
     </>
+  );
+}
+
+// The words of no category (typed in the box on the page, or here): printed among the others, they go in no column. Hidden while there are none
+// and none is being typed.
+function ExtraWords({ b, onChange }: { b: ClassifyBlock; onChange: OnChange }) {
+  const t = useT();
+  const [typed, setTyped] = useState((b.extra ?? []).join("\n"));
+  const [open, setOpen] = useState(!!b.extra?.length);
+  const shown = lines(typed).join("\n") === (b.extra ?? []).join("\n") ? typed : (b.extra ?? []).join("\n");
+  if (!open && !b.extra?.length)
+    return <AddRowButton onClick={() => setOpen(true)}>{t("Add words of no category")}</AddRowButton>;
+  return (
+    <Field label={t("Words of no category")} hint={t("Printed with the others, they go in no category (traps).")}>
+      <TextArea
+        rows={2}
+        value={shown}
+        placeholder={`${t("One word per line")}\n…`}
+        onChange={(v) => {
+          setTyped(v);
+          const extra = lines(v);
+          onChange({ extra: extra.length ? extra : undefined }, "extra");
+        }}
+      />
+    </Field>
   );
 }
 

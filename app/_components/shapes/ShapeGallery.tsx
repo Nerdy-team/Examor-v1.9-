@@ -56,9 +56,13 @@ function Tile({ shape, selected, onPick }: { shape: string; selected?: boolean; 
  * The gallery of shapes, like PowerPoint's: the ones used lately first, then each category with its shapes. A click on one
  * hands it to `onPick` (and remembers it); what is done with it (draw it on the page, in the Studio) is up to the caller.
  */
-export function ShapeGallery({ onPick, current }: { onPick: (shape: string) => void; current?: string | null }) {
+// `query`: only the shapes whose name (English or translated) or category holds it, and no recent row.
+export function ShapeGallery({ onPick, current, query = "" }: { onPick: (shape: string) => void; current?: string | null; query?: string }) {
   const t = useT();
   const recent = useRecentShapes();
+  const q = query.trim().toLowerCase();
+  const hit = (label: string, category: string) => !q || [label, t(label), category, t(category)].some((s) => s.toLowerCase().includes(q));
+  const categories = SHAPE_CATEGORIES.map((category) => ({ category, shapes: shapesIn(category).filter((s) => hit(s.label, category)) })).filter((c) => c.shapes.length);
   const pick = useCallback(
     (shape: string) => {
       rememberShape(shape);
@@ -68,7 +72,7 @@ export function ShapeGallery({ onPick, current }: { onPick: (shape: string) => v
   );
   return (
     <div data-testid="shape-gallery" className="flex flex-col gap-2">
-      {recent.length > 0 && (
+      {!q && recent.length > 0 && (
         <section data-testid="shape-gallery-recent">
           <h4 className="px-1 pb-1 text-xs font-medium text-muted">{t("Recently used shapes")}</h4>
           <div className="flex flex-wrap gap-0.5">
@@ -78,11 +82,12 @@ export function ShapeGallery({ onPick, current }: { onPick: (shape: string) => v
           </div>
         </section>
       )}
-      {SHAPE_CATEGORIES.map((category) => (
+      {q && !categories.length && <p className="px-1 text-xs text-faint">{t("Nothing matches “{q}”.", { q: query.trim() })}</p>}
+      {categories.map(({ category, shapes }) => (
         <section key={category} data-category={category}>
           <h4 className="px-1 pb-1 text-xs font-medium text-muted">{t(category)}</h4>
           <div className="flex flex-wrap gap-0.5">
-            {shapesIn(category).map((s) => (
+            {shapes.map((s) => (
               <Tile key={s.id} shape={s.id} selected={s.id === current} onPick={pick} />
             ))}
           </div>

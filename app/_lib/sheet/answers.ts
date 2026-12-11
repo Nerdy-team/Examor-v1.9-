@@ -2,7 +2,11 @@
 // sheet prints itself. Pure: the generator (generate.ts) puts each answer in a block of the sheet, with the marks beside it.
 import { blankAnswers, partLabel } from "../blockLayout";
 import { mcqAnswers } from "../blocks";
-import { optionLabel, words } from "../i18n";
+import { words } from "../i18n";
+import { mcqLabel, namesOption } from "../mcqLooks";
+import { chainLetter, orderLook } from "../orderLooks";
+import { linkedLetters, matchSides } from "../match";
+import { classifyLook, wordNumbers } from "../classifyLooks";
 import { parseRich, serializeRich, type Run } from "../richText";
 import { fixOrder } from "../shuffle";
 import type { Lang, QuestionBlock } from "../types";
@@ -39,7 +43,8 @@ export function answerParts(q: QuestionBlock, n: number, lang: Lang): AnswerPart
   switch (q.type) {
     case "mcq": {
       const picks = mcqAnswers(q).filter((i) => i >= 0 && i < (q.options ?? []).length);
-      return one(joined(picks.map((i) => [plain(`${optionLabel(i, lang)} : `), ...runs(q.options[i])]), w.sep));
+      // (the option's name as printed, "B : …"; with bullets or no numbering, only its words)
+      return one(joined(picks.map((i) => [...(namesOption(q) ? [plain(`${mcqLabel(q.numbering, i, lang).replace(/\)$/, "")} : `)] : []), ...runs(q.options[i])]), w.sep));
     }
     case "truefalse": {
       const say = words(lang);
@@ -66,17 +71,25 @@ export function answerParts(q: QuestionBlock, n: number, lang: Lang): AnswerPart
       return out;
     }
     case "match": {
-      // the left items are numbered 1, 2, 3…; the right ones are printed mixed up and lettered a, b, c… (see layoutMatch)
-      const order = fixOrder(q.order, (q.pairs ?? []).length);
-      return one(joined((q.pairs ?? []).map((_, k): Run[] => [plain(`${k + 1} = ${String.fromCharCode(97 + order.indexOf(k))}`)]), w.sep));
+      // the left items are numbered 1, 2, 3…; the right ones are printed mixed up and lettered a, b, c… (see layoutMatch); an item may
+      // go with several (or, while the links are being drawn, with none: left out)
+      const { left } = matchSides(q);
+      const rows = left.map((_, l) => linkedLetters(q, l, w.comma)).map((letters, l): Run[] => (letters ? [plain(`${l + 1} = ${letters}`)] : []));
+      return one(joined(rows.filter((r) => r.length), w.sep));
     }
     case "order": {
       if (q.style === "sentence") return one(runs((q.items ?? []).join(" ")));
+      // (letters and arrows: the letters of the printed rows in the right order, as the student writes them)
+      if (orderLook(q) === "chain") {
+        const order = fixOrder(q.order, (q.items ?? []).length);
+        return one([plain(order.map((_, k) => chainLetter(order.indexOf(k), lang)).join(lang === "ar" ? " ← " : " → "))]);
+      }
       return one(joined((q.items ?? []).map((item, i): Run[] => [plain(`${i + 1}. `), ...runs(item)]), w.sep));
     }
     case "classify": {
-      // one line per category: its name, then its words
-      const lines = (q.groups ?? []).map((g): Run[] => [bold(`${parseRich(g.name ?? "").map((r) => r.text).join("")} : `), ...joined((g.items ?? []).map(runs), w.comma)]);
+      // one line per category: its name, then its words (the numbers of its words, when the paper numbers them)
+      const numbers = classifyLook(q) === "numbers";
+      const lines = (q.groups ?? []).map((g, c): Run[] => [bold(`${parseRich(g.name ?? "").map((r) => r.text).join("")} : `), ...(numbers ? [plain(wordNumbers(q, c, w.comma))] : joined((g.items ?? []).map(runs), w.comma))]);
       return one(joined(lines, "\n"));
     }
   }

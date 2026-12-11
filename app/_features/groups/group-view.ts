@@ -5,7 +5,9 @@ import { modeKeyToggle } from "@/app/_features/toggles/mode-key";
 export const viewGroup: Group = {
   id: "group.view",
   order: 60,
-  className: "flex shrink-0 rounded-[9px] bg-track p-0.5",
+  // (beside the zoom, under the page: Workspace's "zoom-start" place)
+  slot: "zoom-start",
+  className: "floating-bar-shadow ui-glass flex h-10 shrink-0 items-center rounded-[14px] border border-line p-1",
   indicator: "knob",
   features: [modeExamToggle, modeKeyToggle],
 };

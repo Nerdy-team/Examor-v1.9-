@@ -227,6 +227,7 @@ export default function TextboxEditor({ block, meta, zoom, box, selectAll, keepO
   // (a turned box: the bar goes over the highest point of the box, not over its corner)
   const aabb = block.layout.rotation ? turnedBounds(0, 0, box.width, box.height, block.layout.rotation) : { left: 0, top: 0, right: box.width };
   const layout = layoutTextbox(block, meta);
+  const titled = block.look === "titled";
   const holes = layout.paragraphs.flatMap((p) => (p.slot ? [`M${p.x} ${layout.y + p.y}h${p.width}v${p.slot.height}h${-p.width}Z`] : []));
   return (
     <div
@@ -271,11 +272,13 @@ export default function TextboxEditor({ block, meta, zoom, box, selectAll, keepO
           editor?.commands.focus("end");
         }}
         data-paper=""
-        className={`textbox-editor ${showMarks ? "show-marks" : ""} ${autoWidth ? "[&_.ProseMirror]:whitespace-pre!" : ""} relative flex cursor-text flex-col rounded-[2px] outline-2 outline-offset-1 outline-indigo-500 [&_.ProseMirror]:outline-none [&_.ProseMirror]:[overflow-wrap:break-word] [&_mark]:[color:inherit]`}
+        // (a titled box, titledBox.ts: its first paragraph is the question, in bold on the band the page draws, with the room of the band under it)
+        className={`textbox-editor ${showMarks ? "show-marks" : ""} ${autoWidth ? "[&_.ProseMirror]:whitespace-pre!" : ""} ${titled ? "[&_.ProseMirror>:first-child]:pb-(--band-gap) [&_.ProseMirror>:first-child]:font-bold" : ""} relative flex cursor-text flex-col rounded-[2px] outline-2 outline-offset-1 outline-indigo-500 [&_.ProseMirror]:outline-none [&_.ProseMirror]:[overflow-wrap:break-word] [&_mark]:[color:inherit]`}
         style={{
           minHeight: box.height,
           padding: textboxPad(block),
-          justifyContent: JUSTIFY[block.valign ?? "top"],
+          ...(titled ? { "--band-gap": `${textboxPad(block) * 2}px` } : {}),
+          justifyContent: JUSTIFY[titled ? "top" : (block.valign ?? "top")],
           fontFamily: s.font.family,
           fontSize: s.font.size,
           lineHeight: s.line / s.font.size,

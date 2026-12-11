@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, ChevronDown, Minus, Plus, X } from "lucide-react";
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from "react";
 import SlideIndicator from "@/app/_features/core/SlideIndicator";
 import { useT } from "@/app/_lib/uiLang";
 import InfoTip from "../InfoTip";
@@ -52,10 +52,42 @@ export function Row({ label, hint, children }: { label: ReactNode; hint?: string
   );
 }
 
+// The groups folded or unfolded by the teacher (Group's `fold`), kept while the app is open: a group stays as it was left from one block to the next.
+const folds = new Map<string, boolean>();
+
 // A group of settings inside an editor: a rounded grey group, as in the Labs, its fields white inside it (.ui-group, globals.css). `title`: a small
-// heading above it, with its (i) and an action.
-export function Group({ title, hint, action, label, children }: { title?: ReactNode; hint?: string; action?: ReactNode; label?: string; children: ReactNode }) {
+// heading above it, with its (i) and an action. `fold`: a group that folds away under its title (what is less often used), named by this key;
+// `defaultOpen`: how it starts (folded).
+export function Group({ title, hint, action, label, children, fold, defaultOpen = false }: { title?: ReactNode; hint?: string; action?: ReactNode; label?: string; children: ReactNode; fold?: string; defaultOpen?: boolean }) {
   const t = useT();
+  const id = useId();
+  const [open, setOpen] = useState(() => (fold ? (folds.get(fold) ?? defaultOpen) : true));
+  if (fold) {
+    const toggle = () => {
+      folds.set(fold, !open);
+      setOpen(!open);
+    };
+    const slide = "duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none";
+    return (
+      <section data-fold={fold} aria-label={label ?? (typeof title === "string" ? title : undefined)} className="ui-group mt-1 flex flex-col rounded-[12px] bg-subtle px-2.5 py-2">
+        <div className="flex min-h-6 items-center gap-1">
+          <h3 className="-mx-1 flex min-w-0 flex-1">
+            <button type="button" aria-expanded={open} aria-controls={id} onClick={toggle} className="flex min-w-0 flex-1 items-center gap-1.5 rounded-[6px] px-1 py-0.5 text-start text-xs font-semibold text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent">
+              <ChevronDown size={14} strokeWidth={2.4} aria-hidden className={`shrink-0 text-muted transition-transform ${slide} ${open ? "" : "-rotate-90 rtl:rotate-90"}`} />
+              <span className="min-w-0 truncate">{title}</span>
+            </button>
+          </h3>
+          {hint && <InfoTip label={t("More info")} text={hint} />}
+          {open && action && <span className="ms-auto flex shrink-0 items-center gap-0.5">{action}</span>}
+        </div>
+        <div id={id} inert={!open} className={`grid transition-[grid-template-rows,opacity] ${slide} ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+          <div className="min-h-0 overflow-hidden px-0.5">
+            <div className="flex flex-col gap-2 pt-1.5 pb-0.5">{children}</div>
+          </div>
+        </div>
+      </section>
+    );
+  }
   return (
     <section aria-label={label ?? (typeof title === "string" ? title : undefined)} className="ui-group mt-1 flex flex-col gap-2 rounded-[12px] bg-subtle p-2.5">
       {(title || action) && (
@@ -386,12 +418,52 @@ export function ChoiceGrid<T extends string>(props: { value: T; options: { value
   );
 }
 
-// − 14 + : a small number stepper.
-export function Stepper({ value, onChange, min, max, title }: { value: number; onChange: (v: number) => void; min: number; max: number; title?: string }) {
+// − 2 + : a number of points (or any amount) in the grey field of iOS settings, with round buttons that add or take `step`; the number can also be
+// typed (kept to an eighth: 0.125).
+export function NumberStepper({ value, onChange, min = 0, max, step, ariaLabel, testId }: { value: number; onChange: (v: number) => void; min?: number; max: number; step: number; ariaLabel: string; testId?: string }) {
   const t = useT();
-  const b = "grid size-7 place-items-center rounded-[8px] text-muted outline-none transition hover:bg-hover hover:text-ink active:scale-90 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-35 disabled:hover:bg-transparent";
+  const [draft, setDraft] = useState<string | null>(null);
+  const set = (v: number) => onChange(Math.max(min, Math.min(max, Math.round(v * 8) / 8)));
+  const commit = () => {
+    if (draft === null) return;
+    const v = Number(draft.replace(",", "."));
+    if (Number.isFinite(v) && draft.trim()) set(v);
+    setDraft(null);
+  };
+  const b = "grid size-7 place-items-center rounded-full text-muted outline-none transition hover:bg-black/[0.06] hover:text-ink active:scale-90 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-35 disabled:hover:bg-transparent";
   return (
-    <div className="flex shrink-0 items-center rounded-[8px] bg-subtle" title={title}>
+    <div className="flex shrink-0 items-center rounded-[9px] bg-track">
+      <button type="button" className={b} aria-label={t("Decrease")} disabled={value <= min} onClick={() => set(value - step)}>
+        <Minus size={12} strokeWidth={2} aria-hidden />
+      </button>
+      <input
+        data-testid={testId}
+        inputMode="decimal"
+        aria-label={ariaLabel}
+        value={draft ?? String(value)}
+        onChange={(e) => setDraft(e.target.value)}
+        onFocus={(e) => e.currentTarget.select()}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") commit();
+          if (e.key === "Escape") setDraft(null);
+        }}
+        className="w-10 bg-transparent text-center text-xs tabular-nums text-ink outline-none"
+      />
+      <button type="button" className={b} aria-label={t("Increase")} disabled={value >= max} onClick={() => set(value + step)}>
+        <Plus size={12} strokeWidth={2} aria-hidden />
+      </button>
+    </div>
+  );
+}
+
+// − 14 + : a small number stepper.
+// `grey`: the soft grey field of iOS settings (Text style), round buttons.
+export function Stepper({ value, onChange, min, max, title, grey }: { value: number; onChange: (v: number) => void; min: number; max: number; title?: string; grey?: boolean }) {
+  const t = useT();
+  const b = `grid size-7 place-items-center ${grey ? "rounded-full hover:bg-black/[0.06]" : "rounded-[8px] hover:bg-hover"} text-muted outline-none transition hover:text-ink active:scale-90 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-35 disabled:hover:bg-transparent`;
+  return (
+    <div className={`flex shrink-0 items-center ${grey ? "rounded-[9px] bg-track" : "rounded-[8px] bg-subtle"}`} title={title}>
       <button type="button" className={b} aria-label={t("Decrease")} disabled={value <= min} onClick={() => onChange(Math.max(min, value - 1))}>
         <Minus size={12} strokeWidth={2} aria-hidden />
       </button>

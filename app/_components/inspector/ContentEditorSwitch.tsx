@@ -17,6 +17,7 @@ interface Props {
   block: Block;
   lang: Lang;
   totalPoints: number; // of all questions (header score)
+  titleTotal?: number; // a Task title: the points of the questions under it
   onChange: OnChange;
   onLatex: (latex: string) => void;
   onReplaceImage: () => void;
@@ -32,7 +33,7 @@ interface Props {
 }
 
 // Picks the right editor for the selected block type.
-export function ContentEditorSwitch({ block, lang, totalPoints, onChange, onLatex, onReplaceImage, examFont, meta, onOpenTableStudio, onOpenChartStudio, onOpenImageStudio, keyboardOpen, onToggleKeyboard, onInsertBelow, sheet }: Props) {
+export function ContentEditorSwitch({ block, lang, totalPoints, titleTotal, onChange, onLatex, onReplaceImage, examFont, meta, onOpenTableStudio, onOpenChartStudio, onOpenImageStudio, keyboardOpen, onToggleKeyboard, onInsertBelow, sheet }: Props) {
   switch (block.type) {
     case "mcq":
       return <McqEditor b={block} onChange={onChange} />;
@@ -49,7 +50,7 @@ export function ContentEditorSwitch({ block, lang, totalPoints, onChange, onLate
     case "classify":
       return <ClassifyEditor b={block} onChange={onChange} />;
     case "text":
-      return <TextEditor b={block} onChange={onChange} />;
+      return <TextEditor b={block} lang={lang} total={titleTotal ?? 0} onChange={onChange} />;
     case "textbox":
       return <TextboxEditor b={block} onChange={onChange} />;
     case "table":

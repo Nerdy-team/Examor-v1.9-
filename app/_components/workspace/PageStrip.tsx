@@ -23,6 +23,8 @@ interface Props {
   onJump: (index: number) => void;
   onAddPage: () => void;
   onDeletePage: (pageId: string) => void;
+  // "column": the slim column beside the page, which can be folded; "panel": the thumbnails in rows, in the Page panel on the left
+  variant?: "column" | "panel";
 }
 
 // Read/save the collapsed state (localStorage can fail in some setups, so ignore errors).
@@ -40,9 +42,10 @@ function saveCollapsed(value: boolean) {
 }
 
 // Slim column of page thumbnails between the toolbox and the page. Can be collapsed.
-export default function PageStrip({ pages, blocks, heights, activeIndex, onJump, onAddPage, onDeletePage }: Props) {
+export default function PageStrip({ pages, blocks, heights, activeIndex, onJump, onAddPage, onDeletePage, variant = "column" }: Props) {
   const { t } = useUi();
   const [collapsed, setCollapsed] = useState(loadCollapsed);
+  if (variant === "panel") return <PanelPages {...{ pages, blocks, heights, activeIndex, onJump, onAddPage, onDeletePage }} />;
 
   const toggle = () => {
     saveCollapsed(!collapsed);
@@ -119,6 +122,61 @@ export default function PageStrip({ pages, blocks, heights, activeIndex, onJump,
           </svg>
         </button>
       </div>
+    </div>
+  );
+}
+
+// The thumbnails in rows (the Page panel): each with its number, a delete button on hover (not for the last page left), and the
+// button that adds a page at the end.
+function PanelPages({ pages, blocks, heights, activeIndex, onJump, onAddPage, onDeletePage }: Omit<Props, "variant">) {
+  const { t } = useUi();
+  return (
+    <div data-testid="panel-pages" className="flex flex-col gap-2">
+      <div className="ui-items flex flex-wrap gap-x-2.5 gap-y-2">
+        {pages.map((page, i) => {
+          const active = i === activeIndex;
+          const scale = thumbScale(page);
+          const { width, height } = pageSize(page);
+          return (
+            <div key={page.id} className="group relative flex flex-col items-center gap-0.5">
+              <button
+                onClick={() => onJump(i)}
+                data-paper=""
+                aria-label={`${t("Page")} ${i + 1}`}
+                aria-current={active ? "page" : undefined}
+                style={{ width: width * scale, height: height * scale }}
+                className={`relative overflow-hidden rounded-[4px] bg-white shadow-sm ring-1 transition-[box-shadow,translate] duration-200 ${
+                  active ? "ring-2 ring-accent ring-offset-2 ring-offset-surface" : "ring-black/10 group-hover:-translate-y-px group-hover:shadow-md"
+                }`}
+              >
+                <PageBars pageId={page.id} blocks={blocks} heights={heights} scale={scale} />
+              </button>
+              <span className={`text-[11px] font-medium ${active ? "text-accent-strong" : "text-muted"}`}>{i + 1}</span>
+              {pages.length > 1 && (
+                <button
+                  onClick={() => onDeletePage(page.id)}
+                  title={t("Delete page")}
+                  aria-label={t("Delete page")}
+                  className="absolute -top-1.5 -end-1.5 z-40 hidden size-4 place-items-center rounded-full bg-white text-faint shadow ring-1 ring-black/10 group-hover:grid hover:text-red-700"
+                >
+                  <svg width="8" height="8" viewBox="0 0 8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                    <path d="M1.5 1.5l5 5M6.5 1.5l-5 5" />
+                  </svg>
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <button
+        onClick={onAddPage}
+        className="flex h-8 items-center justify-center gap-1.5 rounded-[8px] border border-dashed border-line text-xs font-medium text-muted transition hover:border-accent hover:bg-accent-soft hover:text-accent-strong"
+      >
+        <svg width="11" height="11" viewBox="0 0 12 12" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
+          <path d="M2.5 6h7M6 2.5v7" />
+        </svg>
+        {t("Add page")}
+      </button>
     </div>
   );
 }

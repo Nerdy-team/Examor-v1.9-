@@ -24,6 +24,7 @@ import {
   screenHeights,
   type BlockPreset,
 } from "@/app/_lib/blocks";
+import { MAX_MATCH, matchSides } from "@/app/_lib/match";
 import { editRegions, fieldKey, fieldPatch, fieldValue, type EditField } from "@/app/_lib/editRegions";
 import { figureDef } from "@/app/_lib/figures";
 import { newId } from "@/app/_lib/id";
@@ -61,7 +62,7 @@ import { addVersion, type Version } from "@/app/_lib/versions";
 import { adoptFile, adoptVersion, loadExam } from "@/app/_lib/myExams";
 import { appLayout } from "@/app/_features/app";
 import BarRenderer from "@/app/_features/core/BarRenderer";
-import type { BarPosition, Ctx, MarginEdit, RightTab, Shell } from "@/app/_features/core/types";
+import type { BarPosition, Ctx, MarginEdit, RailId, RightTab, Shell } from "@/app/_features/core/types";
 import { blockInspectorFor, findSectionFeature } from "@/app/_features/sections";
 import { defaultSize, picturesOf, shapeDef } from "@/app/_lib/shapes";
 import type { DrawnBox, DrawnInk } from "./canvas/ExamCanvas";
@@ -82,6 +83,10 @@ import Workspace, { type Editing } from "./workspace/Workspace";
 const fileName = (title: string) => title.replace(/[\\/:*?"<>|]+/g, "").trim() || "exam";
 const KEYBOARD_KEY = "examBuilder.mathKeyboard";
 const HIDDEN_BARS_KEY = "examBuilder.hiddenBars";
+// The side panels of the screen (bars in app/_features/bars): the right one is hidden each time the app starts, until a feature or a
+// block is chosen; the left one shows the panel of the rail item chosen.
+const RIGHT_PANEL = "bar.right-panel";
+const LEFT_PANEL = "bar.left-panel";
 const BAR_WIDTHS_KEY = "examBuilder.barWidths";
 
 // Bars the user hid last time (remembered in this browser).
@@ -147,6 +152,8 @@ export default function Editor({ start }: { start: Start }) {
   const [sheetWizard, setSheetWizard] = useState({ open: false, rebuild: false }); // the window that makes the correction sheet
   const [tab, setTab] = useState<RightTab>("properties");
   const [activeInspectorId, setActiveInspectorId] = useState<string | null>(null);
+  const [rail, setRailId] = useState<RailId>("fields"); // the rail item whose panel is on the left
+  const [templatesFor, setTemplatesFor] = useState<string | null>(null); // the feature whose models the Templates tab shows
   const [marginEdit, setMarginEdit] = useState<MarginEdit | null>(null); // see Shell.marginEdit
   const marginTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [library, setLibrary] = useState<{ kind: AssetKind | "all"; n: number }>({ kind: "all", n: 0 });
@@ -204,7 +211,7 @@ export default function Editor({ start }: { start: Start }) {
     }
   });
 
-  const [hiddenBars, setHiddenBars] = useState<string[]>(loadHiddenBars);
+  const [hiddenBars, setHiddenBars] = useState<string[]>(() => [...loadHiddenBars().filter((id) => id !== RIGHT_PANEL), RIGHT_PANEL]);
   const setBarOpen = (id: string, open?: boolean) =>
     setHiddenBars((cur) => {
       const show = open ?? cur.includes(id);
@@ -233,6 +240,16 @@ export default function Editor({ start }: { start: Start }) {
   const fullDoc = exam.fullDoc; // the exam and its correction sheet (what is saved, kept in the history and exported)
   const scores = useMemo(() => (exam.part === "sheet" ? sheetScores(doc, doc.sheet?.autoTotals !== false) : null), [doc, exam.part]); // the marks of the correction sheet
   const sheetReport = useMemo(() => (exam.part === "sheet" ? linkReport(fullDoc) : null), [fullDoc, exam.part]); // the sheet against its exam
+  // The Correction view opened (the correction sheet shown): the left panel opens on the Correction item of the rail, its stickers and settings
+  const sheetShown = exam.part === "sheet" && !!doc.sheet;
+  const [wasSheetShown, setWasSheetShown] = useState(sheetShown);
+  if (sheetShown !== wasSheetShown) {
+    setWasSheetShown(sheetShown);
+    if (sheetShown) {
+      setRailId("correction");
+      setBarOpen(LEFT_PANEL, true);
+    }
+  }
   const stats = useMemo(() => {
     // The correction sheet: the rows that carry a mark, and what they add up to, out of the exam's full mark
     if (scores) return { questions: scores.rows.length, points: scores.total, pages: doc.pages.length, full: examFullMark(fullDoc), sheet: true };
@@ -240,6 +257,17 @@ export default function Editor({ start }: { start: Start }) {
     return { questions: questions.length, points: questions.reduce((s, q) => s + q.points, 0), pages: doc.pages.length };
   }, [doc, scores, fullDoc]);
   const selected = doc.blocks.find((b) => b.id === selectedId);
+  // A click on an empty spot unselects the block on the page, but its properties stay in the right panel (still editable) until
+  // another block is selected, Escape is pressed or nothing is chosen (selectNone). `panelBlock`: the block the panel shows.
+  const [heldId, setHeldId] = useState<string | null>(null);
+  const panelBlock = selected ?? doc.blocks.find((b) => b.id === heldId);
+  const unselectKeepPanel = () => {
+    if (selectedId) {
+      setTableSel(selectedId, null);
+      setHeldId(selectedId);
+    }
+    exam.setSelectedId(null);
+  };
   // Several blocks selected together (a box dragged over them, Shift+click): those still in the exam.
   const group = useMemo(() => exam.groupIds.filter((id) => doc.blocks.some((b) => b.id === id)), [exam.groupIds, doc.blocks]);
 
@@ -247,6 +275,12 @@ export default function Editor({ start }: { start: Start }) {
     setToast(message);
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 2800);
+  };
+
+  // The Properties tab of the right panel, which opens if it was closed (a block chosen, put on the page or drawn).
+  const showProps = () => {
+    setTab("properties");
+    setBarOpen(RIGHT_PANEL, true);
   };
 
   // Selecting a block shows its properties, so it also closes an inspector opened from the left panel.
@@ -261,16 +295,22 @@ export default function Editor({ start }: { start: Start }) {
   };
   const select = (id: string | null) => {
     if (id !== selectedId && selectedId) setTableSel(selectedId, null);
+    setHeldId(null);
     exam.setSelectedId(id);
     if (!id) return;
-    setTab("properties");
+    showProps();
     setActiveInspectorId(inspectorFor(doc.blocks.find((x) => x.id === id)));
   };
 
-  // An inspector feature (target: 'inspector') takes the Properties tab of the right panel, reopened if closed.
+  // An inspector feature (target: 'inspector') takes the Properties tab of the right panel, reopened if closed. Find and replace has
+  // its own rail item: it opens in the left panel instead (Ctrl+F, the ribbon's and Exam settings' buttons).
   const openInspector = (featureId: string) => {
+    if (featureId === FIND_INSPECTOR) {
+      setRailId("find");
+      return setBarOpen(LEFT_PANEL, true);
+    }
     setActiveInspectorId(featureId);
-    setTab("properties");
+    showProps();
     for (const bar of appLayout) if (bar.position === "right" && bar.collapse) setBarOpen(bar.id, true);
   };
 
@@ -410,7 +450,7 @@ export default function Editor({ start }: { start: Start }) {
     const block = exam.addBlock(type, preset, { pageIndex, x: Math.max(0, x), y, corner: true });
     exam.moveBlock(block.id, block.layout.pageId, block.layout.x, block.layout.y); // (what it lands on goes down)
     setEditing(null);
-    setTab("properties");
+    showProps();
     setActiveInspectorId(inspectorFor(block));
   };
 
@@ -425,7 +465,7 @@ export default function Editor({ start }: { start: Start }) {
   const placeStamp = (at: DropPoint) => {
     if (!stamp || stamp.kind !== "block" || exam.part !== "sheet" || totalTaken(stamp, at)) return;
     const block = exam.addBlock(stamp.type, stamp.preset, at);
-    setTab("properties");
+    showProps();
     setActiveInspectorId(inspectorFor(block));
   };
 
@@ -439,7 +479,7 @@ export default function Editor({ start }: { start: Start }) {
       if (action.kind === "block" && canEmbed(action.type)) {
         const { block, slotContent } = newEmbedded(box, action.type, doc.meta.lang, action.preset);
         textEditor.chain().focus().insertContent(slotContent).run();
-        setTab("properties");
+        showProps();
         setActiveInspectorId(inspectorFor(block));
         exam.setSelectedId(block.id);
         setEditing(TYPE_ON_ADD.includes(block.type) ? { id: block.id, field: { kind: "text" }, selectAll: true } : null);
@@ -458,7 +498,7 @@ export default function Editor({ start }: { start: Start }) {
             ? { ...action.preset, text: nextTaskTitle(doc.blocks, doc.meta.lang) }
             : action.preset;
         const block = exam.addBlock(action.type, preset, at);
-        setTab("properties");
+        showProps();
         setActiveInspectorId(inspectorFor(block));
         // Write right away on the page: the starting text is selected, so typing replaces it.
         if (TYPE_ON_ADD.includes(block.type)) setEditing({ id: block.id, field: { kind: "text" }, selectAll: true });
@@ -472,7 +512,7 @@ export default function Editor({ start }: { start: Start }) {
           const under = prev && { pageIndex: Math.max(0, doc.pages.findIndex((p) => p.id === prev!.layout.pageId)), x: prev.layout.x, y: prev.layout.y + prev.layout.height + 24, corner: true };
           prev = exam.addBlock(item.type, item.preset, under);
         }
-        setTab("properties");
+        showProps();
         break;
       }
       case "asset": {
@@ -481,7 +521,7 @@ export default function Editor({ start }: { start: Start }) {
         const add = (a: Asset) => {
           const { type, preset } = assetToBlock(a, doc.meta.lang);
           exam.addBlock(type, preset, at);
-          setTab("properties");
+          showProps();
           setActiveInspectorId(inspectorFor({ type } as Block));
         };
         // (a picture of the pack is read from its file first)
@@ -514,7 +554,9 @@ export default function Editor({ start }: { start: Start }) {
         setStudio({ kind: "chart", blockId: null });
         break;
       case "library":
-        setTab("library");
+        // (the Library has its own rail item: its panel opens on the diagrams)
+        setRailId("library");
+        setBarOpen(LEFT_PANEL, true);
         setLibrary((l) => ({ kind: "diagram", n: l.n + 1 }));
         break;
     }
@@ -560,7 +602,7 @@ export default function Editor({ start }: { start: Start }) {
     const block = selectedId ? doc.blocks.find((b) => b.id === selectedId) : undefined;
     const showEquationField = () => {
       setBarOpen("bar.right-panel", true);
-      setTab("properties");
+      showProps();
       setActiveInspectorId(null);
     };
     if (block?.type === "equation") {
@@ -638,7 +680,7 @@ export default function Editor({ start }: { start: Start }) {
     const insert = <T,>(list: T[], item: T) => [...list.slice(0, i), item, ...list.slice(i)];
     if (block.type === "mcq" && f.kind === "option" && block.options.length < MAX_OPTIONS) {
       exam.updateBlock(block.id, insertOption(block, i));
-    } else if (block.type === "match" && (f.kind === "left" || f.kind === "right") && block.pairs.length < 12) {
+    } else if (block.type === "match" && (f.kind === "left" || f.kind === "right") && Math.max(matchSides(block).left.length, matchSides(block).right.length) < MAX_MATCH) {
       // A new pair: type its left item first.
       exam.updateBlock(block.id, addPair(block, i));
       return setEditing({ id: block.id, field: { kind: "left", i } });
@@ -687,7 +729,7 @@ export default function Editor({ start }: { start: Start }) {
   const drawTable = (box: DrawnBox) => {
     const block = exam.addBlock("table", drawnTablePreset(box.width, box.height), { pageIndex: box.pageIndex, x: box.x, y: box.y, corner: true, free: true });
     setTableSel(block.id, null);
-    setTab("properties");
+    showProps();
     setActiveInspectorId(inspectorFor(block));
   };
 
@@ -1119,6 +1161,7 @@ export default function Editor({ start }: { start: Start }) {
         exam.updateBlocks(changes, { key: "nudge-group" });
       } else if (key === "escape") {
         exam.setSelectedId(null);
+        setHeldId(null);
         setTool("select");
       } else if (!mod && key === "b") {
         setCanvasTool("textbox");
@@ -1171,7 +1214,8 @@ export default function Editor({ start }: { start: Start }) {
     setTitle: (title) => exam.setMeta({ title }, "title"),
     setMeta: exam.setMeta,
     setFullMark: exam.setFullMark,
-    selected,
+    // (the block whose properties the panel shows: the selected one, or the one unselected by a click on an empty spot)
+    selected: panelBlock,
     numbers,
     fullDoc,
     stats,
@@ -1281,6 +1325,7 @@ export default function Editor({ start }: { start: Start }) {
     },
     selectNone: () => {
       exam.setSelectedId(null);
+      setHeldId(null);
       setActiveInspectorId(null);
       setTab("properties");
       setTool("select");
@@ -1293,6 +1338,20 @@ export default function Editor({ start }: { start: Start }) {
     setQuery,
     rightTab: tab,
     setRightTab: setTab,
+    rail,
+    setRail: (id) => {
+      // the item already open closes the left panel; another one (or the same while closed) opens it on its panel
+      const open = !hiddenBars.includes(LEFT_PANEL);
+      if (id === rail && open) return setBarOpen(LEFT_PANEL, false);
+      setRailId(id);
+      setBarOpen(LEFT_PANEL, true);
+    },
+    templatesFor,
+    showTemplates: (featureId) => {
+      setTemplatesFor(featureId);
+      setTab("templates");
+      setBarOpen(RIGHT_PANEL, true);
+    },
     library,
     userAssets,
     importImage: (addToPage) => void importImage(addToPage),
@@ -1403,9 +1462,13 @@ export default function Editor({ start }: { start: Start }) {
               onDropBoxStyle={dropBoxStyle}
               onTextEditor={setTextEditor}
               onCreateText={createText}
-              onSelect={select}
+              // (a click on an empty spot unselects the block but keeps its properties in the panel: unselectKeepPanel)
+              onSelect={(id) => (id ? select(id) : unselectKeepPanel())}
               groupIds={group}
-              onSelectMany={exam.selectGroup}
+              onSelectMany={(ids) => {
+                setHeldId(null);
+                exam.selectGroup(ids);
+              }}
               onMoveMany={exam.moveBlocks}
               onMove={exam.moveBlock}
               onResize={(id, layout) => {

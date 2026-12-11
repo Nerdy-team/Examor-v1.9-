@@ -2,7 +2,7 @@
 // in three ways: items are put in at a place (the bands under it make room, and pass to the next page when they must), what is under a block that became
 // taller or shorter moves with it, and a page that overflows passes its last bands on to the next page. Pure: the editor commits what comes back.
 import { blockHeight } from "../blockLayout";
-import { questionNumbers } from "../blocks";
+import { questionNumbers, titleAutos } from "../blocks";
 import { newId } from "../id";
 import type { Block, ExamDoc, ExamMeta, Page } from "../types";
 import { contentBounds } from "./frame";
@@ -76,7 +76,8 @@ export function place(pager: Pager, items: Item[], page: number, y: number): Blo
 /** The height of any block of the document */
 export function measurer(doc: Pick<ExamDoc, "blocks" | "pages" | "meta">): (b: Block) => number {
   const numbers = questionNumbers(doc.blocks, doc.pages);
-  return (b) => blockHeight(b, numbers.get(b.id) ?? 1, doc.meta);
+  const autos = titleAutos(doc.blocks, doc.pages);
+  return (b) => blockHeight(b, numbers.get(b.id) ?? 1, doc.meta, autos.get(b.id));
 }
 
 /** A block that takes part in the flow: not a header or a footer, and not a block in the text of a text box (it moves with its box) */

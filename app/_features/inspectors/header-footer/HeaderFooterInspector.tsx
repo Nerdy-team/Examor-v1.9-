@@ -29,6 +29,49 @@ const segment = (on: boolean) =>
 // The sizes the texts of an exam header can have (1: its style's own)
 const TEXT_SCALES = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5];
 const inputCls = "rounded-[8px] border border-transparent bg-subtle px-2 py-1 text-xs text-ink outline-none hover:border-line focus:border-accent focus:bg-white";
+// The scope chosen last (in the Templates tab or here): the other one opens on it, so a design picked for the whole document goes
+// on being set for the whole document in Properties.
+let lastScope: Scope = "page";
+const useScope = () => {
+  const [scope, set] = useState<Scope>(() => lastScope);
+  return [scope, (s: Scope) => set((lastScope = s))] as const;
+};
+
+// The page the panels work on: the page of a header / footer selected on the page, else the page in view.
+function chromePage(ctx: Ctx) {
+  const { doc, shell } = ctx;
+  const picked = shell.selected?.type === "header" || shell.selected?.meta?.role ? shell.selected : undefined;
+  const pageId = picked?.layout.pageId ?? ctx.activePageId;
+  return { picked, index: Math.max(0, doc.pages.findIndex((p) => p.id === pageId)) };
+}
+
+function ScopeSwitch({ ctx, scope, index, onChange }: { ctx: Ctx; scope: Scope; index: number; onChange: (s: Scope) => void }) {
+  const { t } = ctx;
+  return (
+    <div role="radiogroup" aria-label={t("Apply to")} className="mb-3 flex gap-0.5 rounded-[8px] bg-subtle p-0.5">
+      {(["global", "page"] as const).map((s) => (
+        <button key={s} type="button" role="radio" aria-checked={scope === s} onClick={() => onChange(s)} className={segment(scope === s)}>
+          {s === "global" ? t("Whole document") : t("This page ({n})", { n: index + 1 })}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// The Templates tab of Header and footer: the header designs and the footer templates; picking one applies it (to the scope chosen)
+// and `onPicked` goes on to the settings.
+export function HeaderFooterTemplates({ ctx, onPicked }: { ctx: Ctx; onPicked: () => void }) {
+  const { index } = chromePage(ctx);
+  const [scope, setScope] = useScope();
+  return (
+    <div className="flex flex-col">
+      <ScopeSwitch ctx={ctx} scope={scope} index={index} onChange={setScope} />
+      <ChromeStylePicker ctx={ctx} kind="header" scope={scope} index={index} onPicked={onPicked} />
+      <hr className="my-4 border-line" />
+      <ChromeStylePicker ctx={ctx} kind="footer" scope={scope} index={index} onPicked={onPicked} />
+    </div>
+  );
+}
 
 // Page layout → Header and footer, in the right panel: the one place for the exam header and the
 // footer (an exam header selected on the page opens it too). "Whole document" edits what every page
@@ -38,25 +81,17 @@ const inputCls = "rounded-[8px] border border-transparent bg-subtle px-2 py-1 te
 export default function HeaderFooterInspector({ ctx }: { ctx: Ctx }) {
   const { t, doc, shell } = ctx;
   // A header / footer selected on the page: its page is the one "This page" edits.
-  const picked = shell.selected?.type === "header" || shell.selected?.meta?.role ? shell.selected : undefined;
+  const { picked, index } = chromePage(ctx);
   const selected = picked?.type === "header" ? picked : undefined;
-  const pageId = picked?.layout.pageId ?? ctx.activePageId;
-  const index = Math.max(0, doc.pages.findIndex((p) => p.id === pageId));
   const page = doc.pages[index];
   const loose = !!selected && selected.meta?.role !== "header"; // a header block that is not its page's header
-  const [scope, setScope] = useState<Scope>("page");
+  const [scope, setScope] = useScope();
   const own = !!page && (page.header !== undefined || page.footer !== undefined);
   const ownCount = doc.pages.filter((p) => p.header !== undefined || p.footer !== undefined).length;
 
   return (
     <div className="flex flex-col">
-      <div role="radiogroup" aria-label={t("Apply to")} className="mb-3 flex gap-0.5 rounded-[8px] bg-subtle p-0.5">
-        {(["global", "page"] as const).map((s) => (
-          <button key={s} type="button" role="radio" aria-checked={scope === s} onClick={() => setScope(s)} className={segment(scope === s)}>
-            {s === "global" ? t("Whole document") : t("This page ({n})", { n: index + 1 })}
-          </button>
-        ))}
-      </div>
+      <ScopeSwitch ctx={ctx} scope={scope} index={index} onChange={setScope} />
 
       {selected && <SelectedHeader ctx={ctx} block={selected} loose={loose} index={index} />}
 
@@ -128,7 +163,6 @@ function ChromeSection({ ctx, kind, scope, index }: { ctx: Ctx; kind: ChromeKind
   const global = scope === "global";
   const current = (global ? globalChrome(doc, kind) : chromeConfig(doc, index, kind)) ?? OFF;
   const template = chromeTemplate(kind, current.templateId);
-  const templates = kind === "header" ? headerTemplates : footerTemplates;
 
   const save = (c: HeaderFooterConfig, key?: string) => shell.setChrome(kind, c, global ? undefined : page?.id, key && `chrome-${kind}-${global ? "all" : page?.id}-${key}`);
   const change = (patch: Partial<HeaderFooterConfig>, key?: string) => save({ ...current, templateId: template.id, ...patch }, key);
@@ -152,28 +186,10 @@ function ChromeSection({ ctx, kind, scope, index }: { ctx: Ctx; kind: ChromeKind
     shell.setMeta({ accent }, "accent");
     if (current.data.accent) setData("accent", undefined);
   };
-  // (another style: the sizes given to its texts that show no field go, they were the old style's)
-  const pick = (templateId: string) => (templateId === NONE ? change({ enabled: false }) : change({ templateId, enabled: true, data: templateId === current.templateId ? current.data : withoutLineSizeData(current.data) }));
 
   return (
     <section className="flex flex-col gap-2.5">
-      <div className="flex flex-col gap-1">
-        <span className="text-xs font-semibold text-muted">{t(kind === "header" ? "Header style" : "Template")}</span>
-        {kind === "header" ? (
-          <HeaderLibrary ctx={ctx} index={index} config={current} value={current.enabled ? template.id : NONE} onChange={pick} />
-        ) : (
-          <ChoiceGrid<string>
-            cols={2}
-            value={current.enabled ? template.id : NONE}
-            // Another template keeps the texts it shares with this one (same field keys). "None" turns it off.
-            onChange={pick}
-            options={[
-              { value: NONE, label: t("None"), preview: <span className="text-[9px] text-slate-400">—</span> },
-              ...templates.map((tp) => ({ value: tp.id, label: t(tp.nameKey), preview: <TemplatePreview t={t} template={tp} accent={current.data.accent} /> })),
-            ]}
-          />
-        )}
-      </div>
+      <ChromeStylePicker ctx={ctx} kind={kind} scope={scope} index={index} />
 
       {current.enabled && (
       <div className="flex flex-col gap-2.5">
@@ -246,6 +262,43 @@ function ChromeSection({ ctx, kind, scope, index }: { ctx: Ctx; kind: ChromeKind
       </div>
       )}
     </section>
+  );
+}
+
+// The style of the header (its library of designs) or the template of the footer, with "None" to turn it off. `onPicked`: called
+// after a pick (the Templates tab goes on to the settings).
+function ChromeStylePicker({ ctx, kind, scope, index, onPicked }: { ctx: Ctx; kind: ChromeKind; scope: Scope; index: number; onPicked?: () => void }) {
+  const { t, doc, shell } = ctx;
+  const page = doc.pages[index];
+  const global = scope === "global";
+  const current = (global ? globalChrome(doc, kind) : chromeConfig(doc, index, kind)) ?? OFF;
+  const template = chromeTemplate(kind, current.templateId);
+  const templates = kind === "header" ? headerTemplates : footerTemplates;
+  const change = (patch: Partial<HeaderFooterConfig>) => shell.setChrome(kind, { ...current, templateId: template.id, ...patch }, global ? undefined : page?.id);
+  // (another style: the sizes given to its texts that show no field go, they were the old style's)
+  const pick = (templateId: string) => {
+    if (templateId === NONE) change({ enabled: false });
+    else change({ templateId, enabled: true, data: templateId === current.templateId ? current.data : withoutLineSizeData(current.data) });
+    onPicked?.();
+  };
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-xs font-semibold text-muted">{t(kind === "header" ? "Header style" : "Template")}</span>
+      {kind === "header" ? (
+        <HeaderLibrary ctx={ctx} index={index} config={current} value={current.enabled ? template.id : NONE} onChange={pick} />
+      ) : (
+        <ChoiceGrid<string>
+          cols={2}
+          value={current.enabled ? template.id : NONE}
+          // Another template keeps the texts it shares with this one (same field keys). "None" turns it off.
+          onChange={pick}
+          options={[
+            { value: NONE, label: t("None"), preview: <span className="text-[9px] text-slate-400">—</span> },
+            ...templates.map((tp) => ({ value: tp.id, label: t(tp.nameKey), preview: <TemplatePreview t={t} template={tp} accent={current.data.accent} /> })),
+          ]}
+        />
+      )}
+    </div>
   );
 }
 

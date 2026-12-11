@@ -40,6 +40,8 @@ function fieldLabel(t: T, f: EditField): string {
       return t("Item {n}", { n: f.i + 1 });
     case "group":
       return t("Group {n}", { n: f.i + 1 });
+    case "bank":
+      return t("Box of words");
     case "cell":
       return t("Cell {r}, {c}", { r: f.r + 1, c: f.c + 1 });
     case "header":
