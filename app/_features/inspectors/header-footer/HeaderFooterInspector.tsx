@@ -1,5 +1,6 @@
 "use client";
 
+import { MoreFold } from "@/app/_features/rail/QuestionStyleTemplates";
 import { useDeferredValue, useMemo, useState } from "react";
 import { BookmarkIcon, TrashIcon } from "@/app/_components/icons";
 import { HeaderPicker, type HeaderPickItem } from "@/app/_components/HeaderPicker";
@@ -31,7 +32,8 @@ const TEXT_SCALES = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5];
 const inputCls = "rounded-[8px] border border-transparent bg-subtle px-2 py-1 text-xs text-ink outline-none hover:border-line focus:border-accent focus:bg-white";
 // The scope chosen last (in the Templates tab or here): the other one opens on it, so a design picked for the whole document goes
 // on being set for the whole document in Properties.
-let lastScope: Scope = "page";
+// (the switch is hidden for now: the header and footer are the whole document's)
+let lastScope: Scope = "global";
 const useScope = () => {
   const [scope, set] = useState<Scope>(() => lastScope);
   return [scope, (s: Scope) => set((lastScope = s))] as const;
@@ -45,8 +47,19 @@ function chromePage(ctx: Ctx) {
   return { picked, index: Math.max(0, doc.pages.findIndex((p) => p.id === pageId)) };
 }
 
+// Hidden: one header and footer for the whole exam is simpler. Kept for when a page needs its own again (SHOW_SCOPE).
+const SHOW_SCOPE = false;
+// With the switch hidden, where each band is edited: the header of the whole document when every page shows one, else the first page's own
+// (a new exam has its header on the first page only); the footer, the whole document's (it is on every page).
+function target(doc: ExamDoc, kind: ChromeKind, scope: Scope, index: number): { scope: Scope; index: number } {
+  if (SHOW_SCOPE) return { scope, index };
+  if (kind === "footer" || globalChrome(doc, kind)?.enabled) return { scope: "global", index };
+  return { scope: "page", index: 0 };
+}
+
 function ScopeSwitch({ ctx, scope, index, onChange }: { ctx: Ctx; scope: Scope; index: number; onChange: (s: Scope) => void }) {
   const { t } = ctx;
+  if (!SHOW_SCOPE) return null;
   return (
     <div role="radiogroup" aria-label={t("Apply to")} className="mb-3 flex gap-0.5 rounded-[8px] bg-subtle p-0.5">
       {(["global", "page"] as const).map((s) => (
@@ -66,9 +79,9 @@ export function HeaderFooterTemplates({ ctx, onPicked }: { ctx: Ctx; onPicked: (
   return (
     <div className="flex flex-col">
       <ScopeSwitch ctx={ctx} scope={scope} index={index} onChange={setScope} />
-      <ChromeStylePicker ctx={ctx} kind="header" scope={scope} index={index} onPicked={onPicked} />
+      <ChromeStylePicker ctx={ctx} kind="header" {...target(ctx.doc, "header", scope, index)} onPicked={onPicked} />
       <hr className="my-4 border-line" />
-      <ChromeStylePicker ctx={ctx} kind="footer" scope={scope} index={index} onPicked={onPicked} />
+      <ChromeStylePicker ctx={ctx} kind="footer" {...target(ctx.doc, "footer", scope, index)} onPicked={onPicked} />
     </div>
   );
 }
@@ -95,7 +108,7 @@ export default function HeaderFooterInspector({ ctx }: { ctx: Ctx }) {
 
       {selected && <SelectedHeader ctx={ctx} block={selected} loose={loose} index={index} />}
 
-      {scope === "page" && own && page && !loose && (
+      {SHOW_SCOPE && scope === "page" && own && page && !loose && (
         <div className="mb-3 flex flex-col gap-2 rounded-[8px] border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
           {t("This page has its own settings.")}
           <button
@@ -107,13 +120,13 @@ export default function HeaderFooterInspector({ ctx }: { ctx: Ctx }) {
           </button>
         </div>
       )}
-      {scope === "global" && ownCount > 0 && (
+      {SHOW_SCOPE && scope === "global" && ownCount > 0 && (
         <p className="mb-3 text-xs leading-snug text-faint">{t("{n} page(s) have their own settings and don't follow these.", { n: ownCount })}</p>
       )}
 
-      <ChromeSection ctx={ctx} kind="header" scope={scope} index={index} />
+      <ChromeSection ctx={ctx} kind="header" {...target(doc, "header", scope, index)} />
       <hr className="my-4 border-line" />
-      <ChromeSection ctx={ctx} kind="footer" scope={scope} index={index} />
+      <ChromeSection ctx={ctx} kind="footer" {...target(doc, "footer", scope, index)} />
     </div>
   );
 }
@@ -202,6 +215,33 @@ function ChromeSection({ ctx, kind, scope, index }: { ctx: Ctx; kind: ChromeKind
           </div>
         )}
 
+        {kind === "footer" && <Preview ctx={ctx} kind={kind} index={index} config={{ ...current, enabled: true, templateId: template.id }} />}
+
+        {texts.map((f) => {
+          const value = current.data[f.key];
+          // Words styled differently on the page: typed there only (a plain field would lose the styles).
+          const mixed = !!value && parseRich(value).length > 1;
+          return (
+            <label key={f.key} htmlFor={id(f.key)} className="flex flex-col gap-1">
+              <span className="text-xs font-semibold text-muted">{t(f.label)}</span>
+              <input
+                id={id(f.key)}
+                dir="auto"
+                autoComplete="off"
+                disabled={!current.enabled || mixed}
+                title={mixed ? t("Some words are styled on the page: change this text there.") : undefined}
+                value={value !== undefined ? plainText(value) : (defaults[f.key] ?? "")}
+                placeholder={defaults[f.key]}
+                onChange={(e) => setData(f.key, restyled(value, e.target.value))}
+                className={`${inputCls} disabled:bg-subtle`}
+              />
+            </label>
+          );
+        })}
+
+        {/* (the header's font settings, after its texts and folded: they came before the school and class fields) */}
+        {template.sketch && (
+          <MoreFold ctx={ctx}>
         {template.sketch && (
           <div className="flex flex-col gap-1">
             <span className="text-xs font-semibold text-muted">{t("Text style")}</span>
@@ -232,30 +272,8 @@ function ChromeSection({ ctx, kind, scope, index }: { ctx: Ctx; kind: ChromeKind
         )}
 
         {kind === "header" && template.sketch && <TextSizes ctx={ctx} index={index} config={{ ...current, enabled: true, templateId: template.id }} onSize={(key, v) => setData(`size.${key}`, v)} />}
-
-        {kind === "footer" && <Preview ctx={ctx} kind={kind} index={index} config={{ ...current, enabled: true, templateId: template.id }} />}
-
-        {texts.map((f) => {
-          const value = current.data[f.key];
-          // Words styled differently on the page: typed there only (a plain field would lose the styles).
-          const mixed = !!value && parseRich(value).length > 1;
-          return (
-            <label key={f.key} htmlFor={id(f.key)} className="flex flex-col gap-1">
-              <span className="text-xs font-semibold text-muted">{t(f.label)}</span>
-              <input
-                id={id(f.key)}
-                dir="auto"
-                autoComplete="off"
-                disabled={!current.enabled || mixed}
-                title={mixed ? t("Some words are styled on the page: change this text there.") : undefined}
-                value={value !== undefined ? plainText(value) : (defaults[f.key] ?? "")}
-                placeholder={defaults[f.key]}
-                onChange={(e) => setData(f.key, restyled(value, e.target.value))}
-                className={`${inputCls} disabled:bg-subtle`}
-              />
-            </label>
-          );
-        })}
+          </MoreFold>
+        )}
 
         {graded && <GradedOutOf ctx={ctx} data={current.data} fallback={Number(defaults.outOf) || 20} onData={setData} />}
         {!template.fields?.length && <p className="text-xs leading-snug text-faint">{t("Filled in automatically on every page.")}</p>}
@@ -332,6 +350,9 @@ function GradedOutOf({ ctx, data, fallback, onData }: { ctx: Ctx; data: Record<s
   );
 }
 
+// The header designs shown first (the rest: "Show all styles").
+const MAIN_HEADERS = ["header.classic-school", "header.exam-standard", "header.exam-arabic-official", "header.exam-bac", "header.exam-basmala", "header.exam-primary-dz"];
+
 // The header library: every design as a live picture of this exam's header (its texts, color, font and language), by family.
 function HeaderLibrary({ ctx, index, config, value, onChange }: { ctx: Ctx; index: number; config: HeaderFooterConfig; value: string; onChange: (id: string) => void }) {
   const { t } = ctx;
@@ -354,7 +375,22 @@ function HeaderLibrary({ ctx, index, config, value, onChange }: { ctx: Ctx; inde
       }),
     ];
   }, [doc, index, data, t]);
-  return <HeaderPicker items={items} value={value} onChange={onChange} t={t} />;
+  const [all, setAll] = useState(false);
+  // The few designs teachers print most first; the whole library (about 70) behind "Show all styles". The one in use is always shown.
+  const short = items.filter((i) => i.value === NONE || MAIN_HEADERS.includes(i.value) || i.value === value).map((i) => ({ ...i, category: "" }));
+  return (
+    <div className="flex flex-col gap-2">
+      {all ? <HeaderPicker items={items} value={value} onChange={onChange} t={t} /> : <HeaderPicker items={short} value={value} onChange={onChange} t={t} />}
+      <button
+        type="button"
+        aria-expanded={all}
+        onClick={() => setAll(!all)}
+        className="self-start rounded-[8px] px-2 py-1.5 text-sm font-medium text-accent outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        {all ? t("Show fewer styles") : t("Show all styles")}
+      </button>
+    </div>
+  );
 }
 
 // A small picture of a template: the exam header style, or its text.

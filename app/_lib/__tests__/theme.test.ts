@@ -8,20 +8,22 @@ const system = (dark: boolean) => vi.stubGlobal("matchMedia", () => ({ matches: 
 describe("the look of the app", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("reads the saved mode, and the system's when nothing (or nonsense) is saved", () => {
+  it("reads the saved mode, and light when nothing (or nonsense, or the old system mode) is saved", () => {
     store("dark");
     expect(loadThemeMode()).toBe("dark");
     store("light");
     expect(loadThemeMode()).toBe("light");
     store(null);
-    expect(loadThemeMode()).toBe("system");
+    expect(loadThemeMode()).toBe("light");
     store("purple");
-    expect(loadThemeMode()).toBe("system");
+    expect(loadThemeMode()).toBe("light");
+    store("system");
+    expect(loadThemeMode()).toBe("light");
   });
 
   it("does not break without storage (a private window)", () => {
     vi.stubGlobal("localStorage", { getItem: () => { throw new Error("blocked"); } });
-    expect(loadThemeMode()).toBe("system");
+    expect(loadThemeMode()).toBe("light");
   });
 
   it("follows the system only in system mode", () => {

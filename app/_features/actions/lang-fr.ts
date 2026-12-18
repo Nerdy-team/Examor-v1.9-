@@ -6,6 +6,7 @@ export const langFrAction: Feature = {
   kind: "menu-item",
   label: UI_LANGS[1].label,
   order: 12,
+  submenu: "Language",
   checked: (ctx) => ctx.shell.uiLang === "fr",
   run: (ctx) => ctx.shell.setUiLang("fr"),
 };

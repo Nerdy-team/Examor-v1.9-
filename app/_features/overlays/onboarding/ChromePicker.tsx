@@ -18,7 +18,7 @@ export default function ChromePicker({ ctx, label, items, value, onChange }: Pro
   const t = ctx.t;
   return (
     <fieldset>
-      <legend className="mb-2 text-xs font-medium text-muted">{t(label)}</legend>
+      <legend className="sr-only">{t(label)}</legend>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
         {items.map((it) => {
           const on = it.id === value;

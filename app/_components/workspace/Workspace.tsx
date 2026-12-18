@@ -100,6 +100,7 @@ interface Props {
   drawShape?: "box" | "line"; // the Shapes tool is in hand: what it draws
   shapeToDraw: string | null; // (the shape of the Shapes tool)
   onPickShape: (shape: string) => void; // the Shapes button of the tool bar: draw this shape
+  onMoreShapes: () => void; // its menu's "More shapes…": the whole gallery in the left panel
   ink: InkTools; // the Draw button's brush, pencil and highlighter
   onInk: (stroke: DrawnInk) => void; // a stroke drawn on a page with one of them
   eraser: EraserTool; // the Eraser button: how it rubs and how big it is
@@ -738,8 +739,8 @@ export default function Workspace(props: Props) {
         )}
 
         {/* The bottom row of the worksheet: the floating tool bar in the middle (the table tools' bar in its place while they are in hand) and
-            the zoom on the right. The two sides share what is left, so the zoom, stretching under the mouse to show its slider, pushes the tool bar
-            to the left instead of going over it (its slider gets shorter when the worksheet is narrow). Sits on the math keyboard while it is docked
+            the zoom on the right. Three columns, the two sides equal, so the tool bar sits right in the middle under the page; only when the right
+            side needs more room than its half does it take it (the tool bar moves left rather than under the zoom). Sits on the math keyboard while it is docked
             at the bottom of the screen (FloatingKeyboard sets the variable). "above": what the table bar opens goes up. */}
         <div
           data-side="above"
@@ -747,8 +748,8 @@ export default function Workspace(props: Props) {
           style={{ bottom: `calc(var(${DOCKED_HEIGHT_VAR}, 0px) + 1rem)` }}
           dir="ltr"
         >
-          <div className="flex items-end gap-2 px-4">
-            <span aria-hidden className="min-w-0 flex-1" />
+          <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(max-content,1fr)] items-end gap-2 px-4">
+            <span aria-hidden className="min-w-0" />
             {tableTools ? (
               <div className={`table-bar-pop min-w-0 ${barLeaving ? "table-bar-leave" : ""}`}>{tableBar}</div>
             ) : (
@@ -758,12 +759,13 @@ export default function Workspace(props: Props) {
                   onChange={props.onToolChange}
                   shape={props.shapeToDraw}
                   onPickShape={props.onPickShape}
+                  onMoreShapes={props.onMoreShapes}
                   ink={props.ink}
                   eraser={props.eraser}
                   keyboardOpen={props.mathKeyboard} onToggleKeyboard={props.onToggleMathKeyboard} />
               </div>
             )}
-            <div className="flex min-w-max flex-1 items-end justify-end gap-2">
+            <div className="flex min-w-max items-end justify-end gap-2">
               {/* (the Exam | Correction switch is drawn here) */}
               <SlotTarget name="zoom-start" className="pointer-events-auto flex items-end empty:hidden" />
               <ZoomBar
@@ -808,7 +810,7 @@ function PageFrame({ index, box, total, zoom, active, keyMode, onClick, onDelete
       />
       <button
         onClick={onClick}
-        className={`absolute z-10 rounded font-medium transition-colors hover:bg-white/70 ${
+        className={`absolute z-10 whitespace-nowrap rounded font-medium transition-colors hover:bg-white/70 ${
           active ? "text-indigo-700" : "text-muted"
         }`}
         style={{
@@ -821,13 +823,13 @@ function PageFrame({ index, box, total, zoom, active, keyMode, onClick, onDelete
         }}
       >
         {t("Page")} {index + 1} <span className="text-muted">{t("of {n}", { n: total })}</span>
-        {keyMode && <span className="text-emerald-700"> · {t("Correction")}</span>}
+        {keyMode && <span className="text-emerald-700"> · {t("Answer key")}</span>}
       </button>
       {onDelete && (
         <button
           onClick={onDelete}
           title={t("Delete page")}
-          className="absolute z-10 flex items-center rounded font-medium text-muted transition-colors hover:bg-red-50 hover:text-red-700"
+          className="absolute z-10 flex items-center whitespace-nowrap rounded font-medium text-muted transition-colors hover:bg-red-50 hover:text-red-700"
           style={{
             top,
             left: left + box.width,

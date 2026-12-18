@@ -1,12 +1,10 @@
 "use client";
 
-import { Minus, Plus } from "lucide-react";
-import { useState } from "react";
 import { DECOR_ACCENT, DEFAULT_ACCENT, twoDigits } from "@/app/_lib/headingDesigns";
 import { TITLED_COLOR } from "@/app/_lib/titledBox";
 import type { TextBlock } from "@/app/_lib/types";
 import { useT } from "@/app/_lib/uiLang";
-import { Group, Row, Toggle } from "./fields";
+import { Group, Toggle } from "./fields";
 import RoundSwatches from "./RoundSwatches";
 
 // Apple's system colours (the ones that print well), after the design's own colour.
@@ -42,43 +40,6 @@ export function BoxColorSwatches({ value, onChange }: { value: string | undefine
   );
 }
 
-// The points of an exercise, in steps of a half point; the number can also be typed (to an eighth: 0.125).
-function PointsStepper({ value, onChange }: { value: number; onChange: (v: number) => void }) {
-  const t = useT();
-  const [draft, setDraft] = useState<string | null>(null);
-  const set = (v: number) => onChange(Math.max(0, Math.min(200, Math.round(v * 8) / 8)));
-  const btn = "grid size-7 place-items-center rounded-[8px] text-muted outline-none transition hover:bg-hover hover:text-ink active:scale-90 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-35 disabled:hover:bg-transparent";
-  const commit = () => {
-    if (draft === null) return;
-    const v = Number(draft.replace(",", "."));
-    if (Number.isFinite(v) && draft.trim()) set(v);
-    setDraft(null);
-  };
-  return (
-    <div className="flex shrink-0 items-center rounded-[8px] bg-surface ring-1 ring-line">
-      <button type="button" className={btn} aria-label={t("Decrease")} disabled={value <= 0} onClick={() => set(value - 0.5)}>
-        <Minus size={12} strokeWidth={2} aria-hidden />
-      </button>
-      <input
-        data-testid="exercise-points"
-        inputMode="decimal"
-        aria-label={t("Points")}
-        value={draft ?? String(value)}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") commit();
-          if (e.key === "Escape") setDraft(null);
-        }}
-        className="w-10 bg-transparent text-center text-xs tabular-nums text-ink outline-none"
-      />
-      <button type="button" className={btn} aria-label={t("Increase")} disabled={value >= 200} onClick={() => set(value + 0.5)}>
-        <Plus size={12} strokeWidth={2} aria-hidden />
-      </button>
-    </div>
-  );
-}
-
 // The points of a Task title, a section of their own: shown on the paper or not, the total of its questions (Automatic) or a number
 // typed by the teacher (only what the title shows: the questions keep their points), with a warning when the two differ.
 export function TitlePoints({ b, total, lang, onChange }: { b: TextBlock; total: number; lang: "fr" | "ar"; onChange: (patch: Partial<TextBlock>, field: string) => void }) {
@@ -87,10 +48,8 @@ export function TitlePoints({ b, total, lang, onChange }: { b: TextBlock; total:
   const value = b.points ?? total;
   return (
     <Group title={t("Points")} label={t("Points")}>
+      {/* (the number itself is set in the top bar, which turns into the selected title's points) */}
       <Toggle checked={!!b.showPoints} onChange={(on) => onChange({ showPoints: on || undefined }, "showPoints")} label={t("Show on the paper")} />
-      <Row label={t("Points")}>
-        <PointsStepper value={value} onChange={(points) => onChange({ points }, "points")} />
-      </Row>
       {!auto && value !== total && (
         <p data-testid="points-mismatch" className="rounded-[8px] bg-amber-50 px-2 py-1.5 text-[11px] leading-snug text-amber-800">
           {t("The questions under this title add up to {n}.", { n: twoDigits(total, lang) })}

@@ -7,27 +7,27 @@ import { goesInText } from "@/app/_lib/textSnippets";
 import { DRAG_MIME, type ToolAction } from "@/app/_lib/tools";
 import { galleryFor } from "./galleries";
 import { findRailFeature } from "./items";
+import { placeFromTemplates } from "./QuestionStyleTemplates";
 
 // The Templates tab: the models of the feature chosen in the left panel. Page borders and Header and footer show their designs;
 // a tool shows its templates, or one "Default" card (what it always put on the page) while it has none. Picking a card puts it on
-// the page, which selects it and turns the panel to Properties; a card can also be dragged onto the page.
+// the page, selected, and the panel stays on Templates (Properties is the tab next to it); a card can also be dragged onto the page.
 export default function TemplatesView({ ctx }: { ctx: Ctx }) {
   const { t, shell } = ctx;
   const feature = findRailFeature(shell.templatesFor, ctx);
   if (!feature) return null;
-  const name = resolveLabel(feature.label, t);
   const gallery = galleryFor(feature.id);
 
   return (
-    <div data-templates={feature.id} className="flex flex-col gap-3 px-3.5 pt-2 pb-4">
-      <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-ink">{name}</h2>
+    // (no heading with the feature's name: the teacher just picked it, the cards show what it is)
+    <div data-templates={feature.id} aria-label={resolveLabel(feature.label, t)} className="flex flex-col gap-3 px-3.5 pt-2 pb-4">
       {gallery ? gallery(ctx, () => ctx.openInspector(feature.id)) : <Models ctx={ctx} feature={feature} />}
     </div>
   );
 }
 
 function Models({ ctx, feature }: { ctx: Ctx; feature: Feature }) {
-  const { t, shell } = ctx;
+  const { t } = ctx;
   const templates = feature.library?.templates ?? [];
   if (templates.length) {
     return (
@@ -35,14 +35,14 @@ function Models({ ctx, feature }: { ctx: Ctx; feature: Feature }) {
         {templates.map((tpl) => {
           const item = tpl.item(ctx);
           const action: ToolAction = { kind: "block", ...item };
-          return <Card key={tpl.id} ctx={ctx} label={resolveLabel(tpl.label, t)} icon={feature.icon} action={action} onPick={() => shell.runTool(action)} />;
+          return <Card key={tpl.id} ctx={ctx} label={resolveLabel(tpl.label, t)} icon={feature.icon} action={action} onPick={() => placeFromTemplates(ctx, action)} />;
         })}
       </div>
     );
   }
   return (
     <div className="grid grid-cols-2 gap-3">
-      <Card ctx={ctx} label={t("Default")} icon={feature.icon} action={feature.dragPayload} onPick={() => void feature.run?.(ctx)} />
+      <Card ctx={ctx} label={t("Default")} icon={feature.icon} action={feature.dragPayload} onPick={() => placeFromTemplates(ctx, undefined, () => void feature.run?.(ctx))} />
     </div>
   );
 }

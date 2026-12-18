@@ -1,6 +1,6 @@
 "use client";
 
-import { CaseSensitive, ChevronDown, ChevronUp, Replace, ReplaceAll, Search, WholeWord } from "lucide-react";
+import { ChevronDown, ChevronUp, Replace, ReplaceAll, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Ctx } from "@/app/_features/core/types";
 import { RibbonButton, RibbonGroup, RibbonRow, fieldCls } from "@/app/_features/inspectors/format/ribbonUi";
@@ -55,7 +55,7 @@ export default function FindReplaceInspector({ ctx }: { ctx: Ctx }) {
   const { t, doc, shell } = ctx;
   const [find, setFind] = useState("");
   const [replace, setReplace] = useState("");
-  const [opts, setOpts] = useState<FindOptions>({ matchCase: false, wholeWord: false });
+  const [opts] = useState<FindOptions>({ matchCase: false, wholeWord: false });
   const [at, setAt] = useState(0); // the current match
   const matches = useMemo(() => findAll(doc.blocks, find, opts), [doc.blocks, find, opts]);
   const current = Math.min(at, Math.max(0, matches.length - 1));
@@ -87,7 +87,6 @@ export default function FindReplaceInspector({ ctx }: { ctx: Ctx }) {
     shell.notify(t("{n} replaced", { n: count }));
   };
 
-  const toggle = (key: keyof FindOptions) => setOpts((o) => ({ ...o, [key]: !o[key] }));
 
   return (
     <div className="flex flex-col gap-3">
@@ -125,8 +124,7 @@ export default function FindReplaceInspector({ ctx }: { ctx: Ctx }) {
           />
         </div>
         <RibbonRow>
-          <RibbonButton title={t("Match case")} icon={<CaseSensitive size={16} />} pressed={opts.matchCase} onClick={() => toggle("matchCase")} />
-          <RibbonButton title={t("Whole words only")} icon={<WholeWord size={16} />} pressed={opts.wholeWord} onClick={() => toggle("wholeWord")} />
+          {/* (no "match case" / "whole words" toggles: they meant nothing to a beginner; the search ignores case) */}
           <span className="flex-1" />
           <RibbonButton title={t("Previous")} shortcut="Shift+Enter" icon={<ChevronUp size={16} />} disabled={!matches.length} onClick={() => go(current - 1)} />
           <RibbonButton title={t("Next")} shortcut="Enter" icon={<ChevronDown size={16} />} disabled={!matches.length} onClick={() => go(current + 1)} />

@@ -9,5 +9,6 @@ export const insertContentOption: Option = {
   id: "option.insert.content",
   order: 20,
   label: (t) => t("Content"),
-  features: [toolInsertTextbox, toolInsertEquation, toolInsertTable, toolDrawTable, toolTableStudio],
+  // (one "Table"; its other kinds, Free table and Table Studio, fold under it)
+  features: [toolInsertTextbox, toolInsertEquation, { ...toolInsertTable, subTools: [toolDrawTable, toolTableStudio] }],
 };

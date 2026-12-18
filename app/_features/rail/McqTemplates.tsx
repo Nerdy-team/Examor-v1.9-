@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import type { Ctx } from "@/app/_features/core/types";
 import { SIDE_BY_SIDE, mcqLabel } from "@/app/_lib/mcqLooks";
 import { type ToolAction } from "@/app/_lib/tools";
-import { QuestionStyleSection, TemplateCard } from "./QuestionStyleTemplates";
+import { MoreFold, QuestionStyleSection, TemplateCard, keepTextOpen, placeFromTemplates } from "./QuestionStyleTemplates";
 import type { McqBlock, McqLook, McqNumbering } from "@/app/_lib/types";
 
 const LOOKS: { look: McqLook; label: string }[] = [
@@ -19,6 +19,10 @@ const LOOKS: { look: McqLook; label: string }[] = [
   { look: "circle", label: "Circle the answer" },
   { look: "inline", label: "On one line" },
 ];
+
+// Shown first; the other answer styles, numberings and the frame are under "More" (the one in use always shows).
+const MAIN_LOOKS: McqLook[] = ["simple", "xbox", "circle"];
+const MAIN_NUMBERINGS: McqNumbering[] = ["letters", "number"];
 
 // The numberings offered in each language (the exam's own letters first).
 const NUMBERINGS: Record<"fr" | "ar", { numbering: McqNumbering; label: string }[]> = {
@@ -52,9 +56,9 @@ const numberingPatch = (numbering: McqNumbering): Partial<McqBlock> => ({ number
 
 const action = (preset: Partial<McqBlock>): ToolAction => ({ kind: "block", type: "mcq", ...(Object.keys(preset).length ? { preset } : {}) });
 
-// The Templates tab of Multiple choice: its style (a titled box or none), the answer styles, then the numberings, picked apart. With a multiple choice question selected
-// on the page, a template changes it (its words and answers stay); else it puts a new one on the page. Either way the panel then turns
-// to Properties.
+// The Templates tab of Multiple choice: its frame (a titled box or none), the answer styles, then the numberings (small chips), picked apart. With a multiple choice question selected
+// on the page, a template changes it (its words and answers stay); else it puts a new one on the page. Either way the panel stays
+// on Templates.
 export function McqTemplates({ ctx }: { ctx: Ctx }) {
   const { t, shell, doc } = ctx;
   const lang = doc.meta.lang;
@@ -66,30 +70,51 @@ export function McqTemplates({ ctx }: { ctx: Ctx }) {
   const apply = (patch: Partial<McqBlock>, field: string, preset: Partial<McqBlock>) => {
     if (target) {
       shell.updateBlock(target.id, patch, field);
-      ctx.closeInspector();
-      shell.setRightTab("properties");
-    } else shell.runTool(action(preset));
+      ctx.closeInspector(); // (one opened from the left panel, Page format…: Properties shows this block again)
+    } else placeFromTemplates(ctx, action(preset));
   };
+
+  const lookCard = ({ look, label }: (typeof LOOKS)[number]) => (
+    <TemplateCard key={look} ctx={ctx} name={t(label)} on={curLook === look} target={!!target} data={{ "data-look": look }} drag={action(lookPatch(look))} onPick={() => apply(lookPatch(look, target ?? undefined), "look", lookPatch(look))}>
+      <LookPreview look={look} lang={lang} />
+    </TemplateCard>
+  );
+  const numberingChip = ({ numbering, label }: { numbering: McqNumbering; label: string }) => {
+    const name = t(label);
+    const on = curNumbering === numbering;
+    return (
+      <button
+        key={numbering}
+        type="button"
+        data-numbering={numbering}
+        aria-pressed={on}
+        aria-label={name}
+        title={target ? name : t("{label} — adds one to the page", { label: name })}
+        onClick={() => apply(numberingPatch(numbering), "numbering", numberingPatch(numbering))}
+        {...keepTextOpen(ctx, target ? undefined : action(numberingPatch(numbering)))}
+        dir={lang === "ar" ? "rtl" : "ltr"}
+        className={`h-9 min-w-0 truncate rounded-[9px] px-1 text-[13px] font-semibold ring-1 transition-[box-shadow,background-color,color] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.97] ${
+          on ? "bg-accent-soft text-accent-strong ring-accent" : "bg-surface text-ink ring-line hover:ring-accent/50"
+        }`}
+      >
+        {numberingSample(numbering, lang, t("None"))}
+      </button>
+    );
+  };
+  const mainLook = (look: McqLook) => MAIN_LOOKS.includes(look) || look === curLook;
+  const mainNumbering = (n: McqNumbering) => MAIN_NUMBERINGS.includes(n) || n === curNumbering;
+  const numberings = NUMBERINGS[lang];
 
   return (
     <div className="flex flex-col gap-3" data-mcq-templates="">
-      <QuestionStyleSection ctx={ctx} type="mcq" />
-      <h3 className="mt-2 px-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted">{t("Answer style")}</h3>
-      <div className="flex flex-col gap-2.5">
-        {LOOKS.map(({ look, label }) => (
-          <TemplateCard key={look} ctx={ctx} name={t(label)} on={curLook === look} target={!!target} data={{ "data-look": look }} drag={action(lookPatch(look))} onPick={() => apply(lookPatch(look, target ?? undefined), "look", lookPatch(look))}>
-            <LookPreview look={look} lang={lang} />
-          </TemplateCard>
-        ))}
-      </div>
-      <h3 className="mt-2 px-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted">{t("Numbering")}</h3>
-      <div className="grid grid-cols-2 gap-2.5">
-        {NUMBERINGS[lang].map(({ numbering, label }) => (
-          <TemplateCard key={numbering} ctx={ctx} name={t(label)} on={curNumbering === numbering} target={!!target} data={{ "data-numbering": numbering }} drag={action(numberingPatch(numbering))} onPick={() => apply(numberingPatch(numbering), "numbering", numberingPatch(numbering))}>
-            <NumberingPreview numbering={numbering} lang={lang} />
-          </TemplateCard>
-        ))}
-      </div>
+      <div className="flex flex-col gap-2.5">{LOOKS.filter((l) => mainLook(l.look)).map(lookCard)}</div>
+      <hr aria-hidden className="my-1 border-line" />
+      <div className="grid grid-cols-2 gap-1.5">{numberings.filter((n) => mainNumbering(n.numbering)).map(numberingChip)}</div>
+      <MoreFold ctx={ctx}>
+        <div className="flex flex-col gap-2.5">{LOOKS.filter((l) => !mainLook(l.look)).map(lookCard)}</div>
+        <div className="grid grid-cols-4 gap-1.5">{numberings.filter((n) => !mainNumbering(n.numbering)).map(numberingChip)}</div>
+        <QuestionStyleSection ctx={ctx} type="mcq" />
+      </MoreFold>
     </div>
   );
 }
@@ -149,20 +174,8 @@ function LookPreview({ look, lang }: { look: McqLook; lang: "fr" | "ar" }) {
   );
 }
 
-// A small drawing of a numbering: the first two options with what is written before them.
-function NumberingPreview({ numbering, lang }: { numbering: McqNumbering; lang: "fr" | "ar" }) {
-  const rtl = lang === "ar";
-  return (
-    <span dir={rtl ? "rtl" : "ltr"} className="flex w-full flex-col gap-0.5 text-[10.5px] leading-tight" style={{ color: INK }}>
-      {[0, 1].map((i) => {
-        const label = mcqLabel(numbering, i, lang);
-        return (
-          <span key={i} className="flex items-center gap-1 whitespace-nowrap">
-            {label && <span className="font-semibold">{label}</span>}
-            <span className="h-[3px] w-10 rounded-full bg-slate-200" />
-          </span>
-        );
-      })}
-    </span>
-  );
+// What a numbering chip shows: the marks of the first two options ("A) B)", "• •"), or the word None.
+function numberingSample(numbering: McqNumbering, lang: "fr" | "ar", none: string) {
+  if (numbering === "none") return none;
+  return `${mcqLabel(numbering, 0, lang)} ${mcqLabel(numbering, 1, lang)}`;
 }

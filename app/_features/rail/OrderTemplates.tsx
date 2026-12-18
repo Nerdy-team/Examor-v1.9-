@@ -7,7 +7,7 @@ import { chainLetter, orderLook, type OrderShown } from "@/app/_lib/orderLooks";
 import { plainText } from "@/app/_lib/richText";
 import type { ToolAction } from "@/app/_lib/tools";
 import type { OrderBlock } from "@/app/_lib/types";
-import { QuestionStyleSection, TemplateCard } from "./QuestionStyleTemplates";
+import { QuestionStyleSection, TemplateCard, placeFromTemplates } from "./QuestionStyleTemplates";
 
 // The ranked lists (the box before the items first: the default), then the two ways of showing a sentence's words.
 const LIST: { look: OrderShown; label: string }[] = [
@@ -42,9 +42,9 @@ const action = (look: OrderShown): ToolAction => {
   return { kind: "block", type: "order", preset: isSentence(look) ? { ...preset, items: [], order: [] } : preset };
 };
 
-// The Templates tab of Put in order: its style (a titled box or none), then its answer styles, a list's then a sentence's. With a "Put in
-// order" selected on the page, a look changes it (its words stay); else it puts a new one on the page. Either way the panel turns to
-// Properties.
+// The Templates tab of Put in order: its frame (a titled box or none), then its answer styles, a list's then a sentence's. With a "Put in
+// order" selected on the page, a look changes it (its words stay); else it puts a new one on the page. Either way the panel stays on
+// Templates.
 export function OrderTemplates({ ctx }: { ctx: Ctx }) {
   const { t, shell, doc } = ctx;
   const lang = doc.meta.lang;
@@ -55,9 +55,8 @@ export function OrderTemplates({ ctx }: { ctx: Ctx }) {
   const pick = (look: OrderShown) => {
     if (target) {
       shell.updateBlock(target.id, lookPatch(look, target), "look");
-      ctx.closeInspector();
-      shell.setRightTab("properties");
-    } else shell.runTool(action(look));
+      ctx.closeInspector(); // (one opened from the left panel, Page format…: Properties shows this block again)
+    } else placeFromTemplates(ctx, action(look));
   };
   const cards = (list: typeof LIST) =>
     list.map(({ look, label }) => (

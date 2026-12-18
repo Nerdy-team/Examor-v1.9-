@@ -79,6 +79,7 @@ import { useEraserTool } from "@/app/_lib/ink/useEraserTool";
 import type { CanvasTool } from "./workspace/ToolRail";
 import type { OpenedTarget } from "./math-keyboard/FloatingKeyboard";
 import Workspace, { type Editing } from "./workspace/Workspace";
+import { templatesForBlock } from "@/app/_features/rail/galleries";
 
 const fileName = (title: string) => title.replace(/[\\/:*?"<>|]+/g, "").trim() || "exam";
 const KEYBOARD_KEY = "examBuilder.mathKeyboard";
@@ -203,13 +204,8 @@ export default function Editor({ start }: { start: Start }) {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [textEditor, setTextEditor] = useState<TextEditor | null>(null); // Tiptap editor of the text box being typed in
   const [session, setSession] = useState(0); // +1 for each new/opened exam (resets the zoom)
-  const [mathKb, setMathKb] = useState(() => {
-    try {
-      return localStorage.getItem(KEYBOARD_KEY) !== "0";
-    } catch {
-      return true;
-    }
-  });
+  // (closed at every start: it covered the page; the keyboard button of the bar under the page opens it)
+  const [mathKb, setMathKb] = useState(false);
 
   const [hiddenBars, setHiddenBars] = useState<string[]>(() => [...loadHiddenBars().filter((id) => id !== RIGHT_PANEL), RIGHT_PANEL]);
   const setBarOpen = (id: string, open?: boolean) =>
@@ -233,6 +229,16 @@ export default function Editor({ start }: { start: Start }) {
       } catch {}
       return next;
     });
+
+  // Nothing selected and nothing else to show on the right (no settings opened from the left panel, no designs being picked): the right panel
+  // would only say "Nothing selected", so it closes and the page gets the room. Selecting a block opens it again.
+  const rightIdle = !selectedId && !activeInspectorId && (tab === "properties" || !templatesFor);
+  // (adjusted while rendering, when it becomes idle: no effect that sets state)
+  const [wasIdle, setWasIdle] = useState(rightIdle);
+  if (rightIdle !== wasIdle) {
+    setWasIdle(rightIdle);
+    if (rightIdle) setBarOpen(RIGHT_PANEL, false);
+  }
 
   const heights = useMemo(() => blockHeights(doc), [doc]);
   const numbers = useMemo(() => questionNumbers(doc.blocks, doc.pages), [doc]);
@@ -299,7 +305,11 @@ export default function Editor({ start }: { start: Start }) {
     exam.setSelectedId(id);
     if (!id) return;
     showProps();
-    setActiveInspectorId(inspectorFor(doc.blocks.find((x) => x.id === id)));
+    const block = doc.blocks.find((x) => x.id === id);
+    setActiveInspectorId(inspectorFor(block));
+    // (its own templates in the Templates tab, to change its look from there)
+    const templates = templatesForBlock(block);
+    if (templates) setTemplatesFor(templates);
   };
 
   // An inspector feature (target: 'inspector') takes the Properties tab of the right panel, reopened if closed. Find and replace has
@@ -1216,6 +1226,7 @@ export default function Editor({ start }: { start: Start }) {
     setFullMark: exam.setFullMark,
     // (the block whose properties the panel shows: the selected one, or the one unselected by a click on an empty spot)
     selected: panelBlock,
+    pageSelected: selected,
     numbers,
     fullDoc,
     stats,
@@ -1452,6 +1463,11 @@ export default function Editor({ start }: { start: Start }) {
               drawShape={tool === "shape" && shapeToDraw ? (shapeDef(shapeToDraw).line ? "line" : "box") : undefined}
               shapeToDraw={shapeToDraw}
               onPickShape={drawShape}
+              onMoreShapes={() => {
+                // the whole gallery, in the left panel (Shapes has no rail button of its own)
+                setRailId("shapes");
+                setBarOpen(LEFT_PANEL, true);
+              }}
               onPatch={(id, patch, field) => exam.updateBlock(id, patch, { key: `${id}:${field}` })}
               onEditStart={startEdit}
               onEditChange={editChange}

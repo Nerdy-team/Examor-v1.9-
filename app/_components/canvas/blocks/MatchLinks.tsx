@@ -9,16 +9,20 @@ import type { ExamMeta, MatchBlock } from "@/app/_lib/types";
 import type { BlockPatch } from "@/app/_lib/useExam";
 
 const LINK = "#16a34a"; // the answer colour of the screen (the links are not printed on the exam)
+// A link at rest: dashed, thin and see-through, a guide of the screen and not ink of the paper (solid only under the pointer, to take it away).
+const DASH = [5, 3.5];
+const REST = 0.42;
 const GRAB = 9; // radius of the spot a link is dragged from / dropped on (page px)
 
-// On the selected matching question, on screen only: its links (the right answers) as green lines, and a spot on each item's dot to drag a
-// new link from to an item of the other column. Dropping on an item already linked takes the link away; so does a click on a link.
+// On the selected matching question, on screen only: its links (the right answers) as faint dashed green lines, and a spot on each item's
+// dot to drag a new link from to an item of the other column. Dropping on an item already linked takes the link away; so does a click on a link.
 export function MatchLinks({ b, n, meta, zoom, onPatch }: { b: MatchBlock; n: number; meta: ExamMeta; zoom: number; onPatch: (patch: BlockPatch) => void }) {
   const L = layoutMatch(b, n, meta);
   const { links } = matchSides(b);
   const [drag, setDrag] = useState<{ side: "left" | "right"; i: number; x: number; y: number } | null>(null);
   const [hover, setHover] = useState<string | null>(null);
   const grab = GRAB / Math.max(0.5, zoom);
+  const px = 1 / Math.max(0.6, zoom); // one pixel of the screen
   const at = (side: "left" | "right", i: number) => (side === "left" ? L.left : L.right).find((it) => it.i === i)?.dot;
 
   // the item of the other column whose dot is nearest the drop (within reach)
@@ -93,8 +97,9 @@ export function MatchLinks({ b, n, meta, zoom, onPatch }: { b: MatchBlock; n: nu
             key={key}
             points={[a.x, a.y, z.x, z.y]}
             stroke={LINK}
-            opacity={hover === key ? 1 : 0.7}
-            strokeWidth={(hover === key ? 2.6 : 1.8) / Math.max(0.6, zoom)}
+            opacity={hover === key ? 0.95 : REST}
+            strokeWidth={(hover === key ? 2.4 : 1.4) * px}
+            dash={hover === key ? undefined : DASH.map((d) => d * px)}
             hitStrokeWidth={10 / Math.max(0.5, zoom)}
             lineCap="round"
             data-match-link={key}
@@ -116,7 +121,7 @@ export function MatchLinks({ b, n, meta, zoom, onPatch }: { b: MatchBlock; n: nu
           />
         );
       })}
-      {from && drag && <Line points={[from.x, from.y, drag.x, drag.y]} stroke={LINK} strokeWidth={1.8 / Math.max(0.6, zoom)} dash={[6, 4]} lineCap="round" listening={false} />}
+      {from && drag && <Line points={[from.x, from.y, drag.x, drag.y]} stroke={LINK} opacity={0.8} strokeWidth={1.6 * px} dash={DASH.map((d) => d * px)} lineCap="round" listening={false} />}
       {L.left.map((it) => spot("left", it.i, it.dot))}
       {L.right.map((it) => spot("right", it.i, it.dot))}
     </Group>

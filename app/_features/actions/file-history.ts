@@ -5,6 +5,6 @@ export const fileHistoryAction: Feature = {
   kind: "menu-item",
   label: "Version history…",
   order: 4,
-  separatorBefore: true,
+  submenu: "More",
   run: (ctx) => ctx.shell.showHistory(),
 };

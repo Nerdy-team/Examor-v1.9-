@@ -3,24 +3,20 @@ import type { Group } from "@/app/_features/core/types";
 import { fileHistoryAction } from "@/app/_features/actions/file-history";
 import { fileMyExamsAction } from "@/app/_features/actions/file-my-exams";
 import { fileHomeAction } from "@/app/_features/actions/file-home";
-import { fileElectricityLabAction } from "@/app/_features/actions/file-electricity-lab";
-import { fileNewAction } from "@/app/_features/actions/file-new";
+import { fileFindAction } from "@/app/_features/actions/file-find";
 import { fileNewBlankAction } from "@/app/_features/actions/file-new-blank";
-import { fileReconfigureAction } from "@/app/_features/actions/file-reconfigure";
 import { fileOpenAction } from "@/app/_features/actions/file-open";
 import { filePreviewAction } from "@/app/_features/actions/file-preview";
 import { fileSaveAction } from "@/app/_features/actions/file-save";
 import { fileSaveAsAction } from "@/app/_features/actions/file-save-as";
 import { themeDarkAction } from "@/app/_features/actions/theme-dark";
-import { themeLightAction } from "@/app/_features/actions/theme-light";
 import { themeModernAction } from "@/app/_features/actions/theme-modern";
-import { themeSystemAction } from "@/app/_features/actions/theme-system";
 import { langArAction } from "@/app/_features/actions/lang-ar";
 import { langEnAction } from "@/app/_features/actions/lang-en";
 import { langFrAction } from "@/app/_features/actions/lang-fr";
 
-// The File menu. It also holds the app's own language, so the only language control in the
-// editor itself is the exam language (Properties panel).
+// The File menu, kept short for teachers new to computers: Save as and Version history fold under "More", the app's three
+// languages under one "Language" row, and the look is one Dark mode switch (light by default) plus Modern…
 export const fileGroup: Group = {
   id: "group.file",
   order: 10,
@@ -37,11 +33,9 @@ export const fileGroup: Group = {
   features: [
     fileHomeAction,
     fileMyExamsAction,
-    fileElectricityLabAction,
     fileNewBlankAction,
-    fileNewAction,
-    fileReconfigureAction,
     fileOpenAction,
+    fileFindAction,
     fileSaveAction,
     fileSaveAsAction,
     fileHistoryAction,
@@ -49,9 +43,7 @@ export const fileGroup: Group = {
     langEnAction,
     langFrAction,
     langArAction,
-    themeLightAction,
     themeDarkAction,
-    themeSystemAction,
     themeModernAction,
   ],
 };

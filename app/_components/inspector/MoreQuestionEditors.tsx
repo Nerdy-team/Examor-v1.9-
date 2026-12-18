@@ -46,7 +46,7 @@ export function MatchEditor({ b, onChange }: { b: MatchBlock; onChange: OnChange
   return (
     <>
       <QuestionBasics b={b} onChange={onChange} />
-      <Group title={t("Left column")} hint={t("Draw the links on the page: drag from a dot to a dot. Click a link to take it away.")}>
+      <Group title={t("Left column")}>
         <div className="flex flex-col gap-1.5" data-match-left="">
           {left.map((v, i) => {
             const linked = linkedLetters(b, i);
@@ -101,8 +101,8 @@ export function OrderEditor({ b, onChange }: { b: OrderBlock; onChange: OnChange
   return (
     <>
       <QuestionBasics b={b} onChange={onChange} />
-      <Group title={t("Items")}>
-      <Field group label={t("Kind")}>
+      <Group title={t("Items")} action={sentence ? undefined : mix}>
+      {/* (no "Kind" label: the two buttons say it) */}
         <Segmented
           value={sentence ? "sentence" : "list"}
           onChange={(v) => {
@@ -117,10 +117,10 @@ export function OrderEditor({ b, onChange }: { b: OrderBlock; onChange: OnChange
             { value: "sentence", label: t("Words of a sentence") },
           ]}
         />
-      </Field>
+
       {sentence ? (
         <>
-          <Field label={t("Correct sentence")} hint={t("Its words are printed mixed up; the student writes the sentence on the line.")} action={mix}>
+          <Field label={t("Correct sentence")} action={mix}>
             <TextInput
               value={typed.split(/\s+/).filter(Boolean).join(" ") === b.items.join(" ") ? typed : b.items.join(" ")}
               placeholder={t("e.g. The cat sleeps on the chair.")}
@@ -138,7 +138,7 @@ export function OrderEditor({ b, onChange }: { b: OrderBlock; onChange: OnChange
           )}
         </>
       ) : (
-        <Field group label={t("Items, in the right order")} hint={t("The paper prints them mixed up, with a box for the rank.")} action={mix}>
+        <>
           <div className="flex flex-col gap-1.5">
             {b.items.map((item, i) => (
               <div key={i} className="flex items-start gap-1">
@@ -157,7 +157,7 @@ export function OrderEditor({ b, onChange }: { b: OrderBlock; onChange: OnChange
             ))}
             {b.items.length < MAX_ROWS && <AddRowButton onClick={() => onChange(addOrderItem(b), "items")}>{t("Add item")}</AddRowButton>}
           </div>
-        </Field>
+        </>
       )}
       </Group>
     </>
@@ -175,7 +175,7 @@ export function ClassifyEditor({ b, onChange }: { b: ClassifyBlock; onChange: On
   return (
     <>
       <QuestionBasics b={b} onChange={onChange} />
-      <Group title={t("Categories")} hint={t("One word per line. The correction sheet fills in the answers.")}>
+      <Group title={t("Categories")}>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(120px,1fr))] gap-1.5">
           {b.groups.map((g, i) => (
             <div key={i} className="flex min-w-0 flex-col gap-1 rounded-[10px] bg-surface p-1 shadow-[0_0_0_0.5px_var(--color-line)]">
@@ -218,7 +218,7 @@ export function ClassifyEditor({ b, onChange }: { b: ClassifyBlock; onChange: On
         {/* (the looks that list the words themselves have no box to take away) */}
         {BANK_LOOKS.includes(classifyLook(b)) && (
           <>
-            <Toggle checked={!b.hideBank} onChange={(show) => onChange({ hideBank: !show }, "hideBank")} label={t("Give the words in a box")} hint={t("Off: the student finds the words (e.g. in a text).")} />
+            <Toggle checked={!b.hideBank} onChange={(show) => onChange({ hideBank: !show }, "hideBank")} label={t("Word box on the paper")} />
             {!b.hideBank && <BankPreview words={[...b.groups.flatMap((g) => g.items), ...(b.extra ?? [])]} />}
           </>
         )}
@@ -235,9 +235,9 @@ function ExtraWords({ b, onChange }: { b: ClassifyBlock; onChange: OnChange }) {
   const [open, setOpen] = useState(!!b.extra?.length);
   const shown = lines(typed).join("\n") === (b.extra ?? []).join("\n") ? typed : (b.extra ?? []).join("\n");
   if (!open && !b.extra?.length)
-    return <AddRowButton onClick={() => setOpen(true)}>{t("Add words of no category")}</AddRowButton>;
+    return <AddRowButton onClick={() => setOpen(true)}>{t("Add trap words")}</AddRowButton>;
   return (
-    <Field label={t("Words of no category")} hint={t("Printed with the others, they go in no category (traps).")}>
+    <Field label={t("Trap words")}>
       <TextArea
         rows={2}
         value={shown}

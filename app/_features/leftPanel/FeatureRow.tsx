@@ -56,7 +56,6 @@ export default function FeatureRow({ feature, ctx, onLibrary }: Props) {
       <span className={`ui-icon grid size-4 shrink-0 place-items-center transition-colors ${open ? "text-accent-strong" : "text-muted group-hover:text-ink"}`}>{feature.icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {intoText && <CornerDownRight size={12} strokeWidth={2} aria-label={intoTextTip} className="shrink-0 text-accent rtl:-scale-x-100" />}
-      {feature.hotkey && <span className="text-xs text-faint">{feature.hotkey}</span>}
       {inspector && (
         <SlidersHorizontal
           size={12}

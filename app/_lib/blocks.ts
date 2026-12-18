@@ -406,17 +406,30 @@ export function setSentence(b: OrderBlock, sentence: string): BlockPatch {
 // Mix the printed order again.
 export const reshuffle = (n: number): BlockPatch => ({ order: mixedOrder(n) });
 
-// Question numbers in reading order: page by page, top to bottom.
+// Question numbers in reading order (page by page, top to bottom), counted in each task: every Task title starts again from 1 for the
+// questions after it, up to the next one (the questions before the first title count from 1 too). A title and a question at the same
+// height: the title first.
 export function questionNumbers(blocks: Block[], pages: Page[]): Map<string, number> {
   const pageIndex = new Map(pages.map((p, i) => [p.id, i]));
   const sorted = blocks
-    .filter(isQuestion)
+    .filter((b) => isTaskTitle(b) || isQuestion(b))
     .sort(
       (a, b) =>
-        (pageIndex.get(a.layout.pageId) ?? 0) - (pageIndex.get(b.layout.pageId) ?? 0) || a.layout.y - b.layout.y,
+        (pageIndex.get(a.layout.pageId) ?? 0) - (pageIndex.get(b.layout.pageId) ?? 0) ||
+        a.layout.y - b.layout.y ||
+        Number(isTaskTitle(b)) - Number(isTaskTitle(a)),
     );
-  return new Map(sorted.map((b, i) => [b.id, i + 1]));
+  const out = new Map<string, number>();
+  let n = 0;
+  for (const b of sorted) {
+    if (isTaskTitle(b)) n = 0;
+    else out.set(b.id, ++n);
+  }
+  return out;
 }
+
+// A Task title of the exam (not the header's or footer's lines).
+const isTaskTitle = (b: Block) => b.type === "text" && b.style === "heading" && !b.meta?.role;
 
 // What each Task title shows by itself, in reading order (page by page, top to bottom): the number of the titles in the "number box"
 // design (1, 2, 3…), and the points of the questions after it, up to the next Task title.

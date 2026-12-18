@@ -384,7 +384,7 @@ export default function LibraryPanel({ lang, subject, initialKind, userAssets, o
               setQuery(e.target.value);
               setOpened(new Set());
             }}
-            placeholder={t("Search {n} items", { n: everything.size })}
+            placeholder={t("Search")}
             title={t("Search in English, French or Arabic")}
             aria-label={t("Search library...")}
             className={`${inputCls.replace("px-2 ", "")} h-7 ps-7 ${query ? "pe-7" : "pe-2"}`}
@@ -417,7 +417,6 @@ export default function LibraryPanel({ lang, subject, initialKind, userAssets, o
                   </button>
                   <h2 className="flex min-w-0 flex-1 items-baseline gap-1.5 text-sm font-semibold text-ink">
                     <span className="truncate">{shelf.label}</span>
-                    <span className="text-xs font-normal text-faint tabular-nums">{shelf.items.length}</span>
                   </h2>
                   {shelf.id === "mine-images" && shelf.items.length > 0 && (
                     <button type="button" onClick={onImport} title={t("Import an image from your computer")} className="flex h-7 shrink-0 items-center gap-1 rounded-[8px] px-1.5 text-xs font-medium text-accent-strong outline-none transition-colors hover:bg-accent-soft focus-visible:ring-2 focus-visible:ring-accent">
@@ -498,13 +497,12 @@ function GroupTitle({ id, className, children }: { id?: string; className?: stri
 }
 
 // A part of a shelf (or a shelf, in the search): its name, how many, an action at the end (the line stays in view while its items scroll).
-function Section({ id, label, count, action, children }: { id: string; label: string; count: number; action?: ReactNode; children: ReactNode }) {
+function Section({ id, label, action, children }: { id: string; label: string; count: number; action?: ReactNode; children: ReactNode }) {
   return (
     <section aria-labelledby={id}>
       <div className="sticky top-0 z-10 -mx-3 flex min-h-9 items-center gap-2 bg-surface px-3 pt-1.5 pb-1">
         <h3 id={id} className="flex min-w-0 items-baseline gap-1.5 text-xs font-semibold text-ink">
           <span className="truncate">{label}</span>
-          <span className="font-normal text-faint tabular-nums">{count}</span>
         </h3>
         {action && <span className="ms-auto shrink-0">{action}</span>}
       </div>
@@ -542,7 +540,7 @@ function SaveBlockHelp() {
 }
 
 // A card's picture, on a piece of paper (light in both looks, so the black lines of a drawing read as on the page), and its name.
-function CardFace({ preview, name, count, small }: { preview: ReactNode; name?: string; count?: number; small?: boolean }) {
+function CardFace({ preview, name, small }: { preview: ReactNode; name?: string; count?: number; small?: boolean }) {
   return (
     <>
       <span data-paper="" className="relative block aspect-square w-full bg-subtle">
@@ -552,7 +550,7 @@ function CardFace({ preview, name, count, small }: { preview: ReactNode; name?: 
         <span className="block px-1.5 py-1">
           <span dir="auto" className="line-clamp-2 text-[11px] leading-[14px] font-medium text-ink [overflow-wrap:anywhere]">
             {name}
-            {count !== undefined && <span className="ms-1 inline-block font-normal whitespace-nowrap text-faint tabular-nums [overflow-wrap:normal]">{count}</span>}
+            {/* (no count after the name: it did not help pick a picture) */}
           </span>
         </span>
       )}

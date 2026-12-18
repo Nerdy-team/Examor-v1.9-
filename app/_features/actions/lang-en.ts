@@ -7,7 +7,7 @@ export const langEnAction: Feature = {
   label: UI_LANGS[0].label,
   order: 11,
   separatorBefore: true,
-  heading: "App language",
+  submenu: "Language",
   checked: (ctx) => ctx.shell.uiLang === "en",
   run: (ctx) => ctx.shell.setUiLang("en"),
 };

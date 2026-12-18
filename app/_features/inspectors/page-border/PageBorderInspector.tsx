@@ -96,7 +96,7 @@ function Designs({ ctx, border, color, onPick }: { ctx: Ctx; border: PageBorder 
               return (
                 <button key={s.id} type="button" aria-pressed={on} data-border={s.id} onClick={() => onPick(s.id)} className={card(on)}>
                   <Mini style={s.id} color={color} />
-                  <span className="truncate text-center">{t(s.name)}</span>
+                  <span className="line-clamp-2 text-center leading-tight">{t(s.name)}</span>
                 </button>
               );
             })}

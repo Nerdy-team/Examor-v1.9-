@@ -6,5 +6,6 @@ export const fileSaveAsAction: Feature = {
   label: "Save as…",
   hotkey: "Ctrl+Shift+S",
   order: 3.5,
+  submenu: "More",
   run: (ctx) => ctx.shell.saveExamAs(),
 };

@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, Circle, Keyboard, Minus, MoveUpRight, Square, Star, Triangle, Type } from "lucide-react";
+import { Check, ChevronDown, Circle, Keyboard, Minus, MoveUpRight, Shapes as ShapesIcon, Square, Star, Triangle, Type } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { EraserTool } from "@/app/_lib/ink/useEraserTool";
 import type { InkTools } from "@/app/_lib/ink/useInkTools";
@@ -47,12 +47,14 @@ const toolBtn = (on: boolean) =>
 // The floating toolbar in the middle at the bottom of the worksheet, the size and shape of the table tools' bar: Select, Shapes (its arrow
 // opens the menu of shapes), Text box. After a line, the math keyboard: it is not a tool (the tool stays as it is), it shows / hides the keyboard that
 // types in the text being written.
-export default function ToolRail({ tool, onChange, shape, onPickShape, ink, eraser, keyboardOpen, onToggleKeyboard }: {
+export default function ToolRail({ tool, onChange, shape, onPickShape, onMoreShapes, ink, eraser, keyboardOpen, onToggleKeyboard }: {
   tool: CanvasTool;
   onChange: (tool: CanvasTool) => void;
   /** The shape the Shapes tool draws (null: none chosen yet) */
   shape: string | null;
   onPickShape: (shape: string) => void;
+  /** "More shapes…" at the end of the menu: the whole gallery opens in the left panel */
+  onMoreShapes: () => void;
   /** The Draw button's tools (brush, pencil, highlighter) and how each draws */
   ink: InkTools;
   /** The Eraser button's way of rubbing and size */
@@ -127,9 +129,21 @@ export default function ToolRail({ tool, onChange, shape, onPickShape, ink, eras
                 <Check size={12} className={shapeOn && s.id === quick.id ? "" : "invisible"} aria-hidden />
                 <s.Icon size={16} strokeWidth={1.5} aria-hidden />
                 <span className="flex-1">{t(s.label)}</span>
-                <span className="text-xs text-faint group-hover/item:text-white/75">{s.key}</span>
               </button>
             ))}
+            <div className="mx-2 my-1 h-px bg-line" />
+            <button
+              role="menuitem"
+              onClick={() => {
+                setMenu(false);
+                onMoreShapes();
+              }}
+              className="flex h-8 w-full items-center gap-2 rounded-[7px] px-2 text-start font-medium text-accent outline-none hover:bg-accent hover:text-white focus-visible:bg-accent focus-visible:text-white"
+            >
+              <span className="w-3" aria-hidden />
+              <ShapesIcon size={16} strokeWidth={1.5} aria-hidden />
+              <span className="flex-1">{t("More shapes…")}</span>
+            </button>
           </div>
         )}
       </div>
