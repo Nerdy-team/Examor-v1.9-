@@ -1,6 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Nerdy",
+  "mainBinaryName": "Nerdy",
   "version": "0.1.0",
   "identifier": "com.examor.app",
   "build": {

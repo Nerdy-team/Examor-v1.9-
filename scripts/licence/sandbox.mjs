@@ -21,7 +21,8 @@ const PASSWORD = "test password";
 const SERVER_PORT = 8790;
 const APP_PORT = 3010;
 const IDENTITY = "com.examor.licencetest";
-const EXE = join(REPO, "src-tauri/target/debug/app.exe");
+// tauri dev names the program after mainBinaryName (Nerdy.exe); a plain cargo build leaves app.exe.
+const exe = () => ["Nerdy.exe", "app.exe"].map((n) => join(REPO, "src-tauri/target/debug", n)).find(existsSync) ?? join(REPO, "src-tauri/target/debug/Nerdy.exe");
 const LOCKED = join(SANDBOX, "nerdy-private-key.locked.json");
 const SERVER_KEY = join(SANDBOX, "nerdy-server-key.txt");
 const children = new Set();
@@ -107,10 +108,10 @@ async function startApp() {
 }
 /** another window of the app (needs the build made by startApp), as this computer or as a pretend one */
 function openApp(machine) {
-  if (!existsSync(EXE)) return say("The app is not built yet: wait for the first window.");
+  if (!existsSync(exe())) return say("The app is not built yet: wait for the first window.");
   const env = { ...process.env, ...testEnv };
   if (machine) env.NERDY_TEST_MACHINE = machine;
-  const app = spawn(EXE, [], { cwd: dirname(EXE), env, stdio: "ignore" });
+  const app = spawn(exe(), [], { cwd: dirname(exe()), env, stdio: "ignore" });
   children.add(app);
   app.on("exit", () => children.delete(app));
   say(machine ? `Opened the app as pretend computer "${machine}" (its own licence).` : "Opened the app again as this computer.");
@@ -148,7 +149,7 @@ rl.on("line", async (line) => {
       await server.start();
       say("Server running again.");
     } else if (cmd === "app") {
-      if (!rest.length && !tauriDev && !args.includes("--no-app") && !existsSync(EXE)) await startApp();
+      if (!rest.length && !tauriDev && !args.includes("--no-app") && !existsSync(exe())) await startApp();
       else openApp(rest.join(" "));
     } else if (cmd === "keymaker") {
       openKeyMaker();
