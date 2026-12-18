@@ -2779,6 +2779,9 @@ Object.assign(AR, IMAGE_STUDIO_AR);
 // The correction sheet (stickers, marks, paper).
 Object.assign(FR, SHEET_FR);
 Object.assign(AR, SHEET_AR);
+// File → Licence… (the licence window itself has its own words: app/_licence/strings.ts)
+Object.assign(FR, { "Licence…": "Licence…" });
+Object.assign(AR, { "Licence…": "الترخيص…" });
 // The Draw button of the floating tool bar (brush, pencil, highlighter).
 Object.assign(FR, {
   "Draw": "Dessiner",

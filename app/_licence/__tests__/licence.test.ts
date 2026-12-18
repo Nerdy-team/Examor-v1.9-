@@ -1,0 +1,99 @@
+import { describe, expect, it } from "vitest";
+import { activationErrorOf, askServer, formatDay, graceLeft, isLabRoute, modeOf, noticeOf, type LicenceStatus } from "../licence";
+import { LICENCE_STRINGS } from "../strings";
+
+const status = (state: LicenceStatus["state"], daysLeft: number | null = null, offlineLeft: number | null = 25): LicenceStatus => ({
+  state,
+  machine: "3AMR-0EYW",
+  name: "Test",
+  issued: 20809,
+  expires: 21174,
+  daysLeft,
+  graceDays: 14,
+  key: "NERDY-x",
+  checked: 20900,
+  offlineLeft,
+  offlineDays: 30,
+  lost: null,
+});
+
+describe("licence modes", () => {
+  it("is open outside the desktop app, whatever the status", () => {
+    expect(modeOf(null, false)).toBe("open");
+    expect(modeOf(status("expired", -40), false)).toBe("open");
+  });
+  it("waits for the status, then locks without a working key", () => {
+    expect(modeOf(null, true)).toBe("checking");
+    for (const s of ["none", "invalid", "other-machine"] as const) expect(modeOf(status(s), true)).toBe("locked");
+  });
+  it("works fully while active and in the grace days, read-only after", () => {
+    expect(modeOf(status("active", 100), true)).toBe("full");
+    expect(modeOf(status("grace", -3), true)).toBe("full");
+    expect(modeOf(status("expired", -15), true)).toBe("read-only");
+  });
+  it("is read-only when not checked online for too long", () => {
+    expect(modeOf(status("check-needed", 100, -1), true)).toBe("read-only");
+  });
+});
+
+describe("the floating notice", () => {
+  it("reminds in the last 14 days, then says grace, then read-only", () => {
+    expect(noticeOf(status("active", 100))).toBe(null);
+    expect(noticeOf(status("active", 14))).toBe(null);
+    expect(noticeOf(status("active", 13))).toBe("remind");
+    expect(noticeOf(status("active", 0))).toBe("remind");
+    expect(noticeOf(status("grace", -1))).toBe("grace");
+    expect(noticeOf(status("expired", -15))).toBe("read-only");
+    expect(noticeOf(status("none"))).toBe(null);
+  });
+  it("asks to connect in the last 7 days without a check, then says a check is needed", () => {
+    expect(noticeOf(status("active", 100, 7))).toBe(null);
+    expect(noticeOf(status("active", 100, 6))).toBe("check-soon");
+    expect(noticeOf(status("check-needed", 100, -1))).toBe("check");
+    // the end of the licence says more than a missing check
+    expect(noticeOf(status("active", 5, 3))).toBe("remind");
+    expect(noticeOf(status("expired", -15, -3))).toBe("read-only");
+  });
+  it("counts the grace days left", () => {
+    expect(graceLeft(status("grace", -1))).toBe(13);
+    expect(graceLeft(status("grace", -14))).toBe(0);
+  });
+});
+
+describe("dates and routes", () => {
+  it("writes the last day in each language", () => {
+    // 21174 days after 1970-01-01 = 2027-12-22
+    expect(formatDay(21174, "en")).toBe("22 December 2027");
+    expect(formatDay(21174, "fr")).toBe("22 décembre 2027");
+    expect(formatDay(21174, "ar")).toContain("2027");
+  });
+  it("closes the Labs, not the start screen, the hub or the editor", () => {
+    for (const p of ["/lab", "/chemistry", "/chemistry/3d", "/electricity", "/biology", "/lessons", "/circuits"]) expect(isLabRoute(p)).toBe(true);
+    for (const p of ["/", "/labs", "/exams", "/laboratory"]) expect(isLabRoute(p)).toBe(false);
+  });
+});
+
+describe("the activation server", () => {
+  const reply = (body: unknown) => (async () => new Response(JSON.stringify(body))) as unknown as typeof fetch;
+  it("passes its answer on, and says offline when it cannot be reached", async () => {
+    expect(await askServer({ key: "k", machine: "m" }, reply({ ok: true, proof: "p" }))).toEqual({ ok: true, proof: "p" });
+    expect(await askServer({ key: "k", machine: "m" }, reply({ ok: false, error: "other-machine" }))).toEqual({ ok: false, error: "other-machine" });
+    expect(await askServer({ key: "k", machine: "m" }, (async () => { throw new TypeError("Failed to fetch"); }) as unknown as typeof fetch)).toBe("offline");
+    expect(await askServer({ key: "k", machine: "m" }, reply("nonsense"))).toEqual({ ok: false, error: "server" });
+  });
+  it("turns its refusals into the activation screen's messages", () => {
+    expect(activationErrorOf("other-machine")).toBe("other-machine");
+    expect(activationErrorOf("blocked")).toBe("blocked");
+    expect(activationErrorOf("bad-request")).toBe("server");
+  });
+});
+
+describe("words", () => {
+  it("has every word in the three languages", () => {
+    const keys = Object.keys(LICENCE_STRINGS.en);
+    for (const lang of ["fr", "ar"] as const) {
+      expect(Object.keys(LICENCE_STRINGS[lang])).toEqual(keys);
+      for (const k of keys) expect(LICENCE_STRINGS[lang][k as keyof typeof LICENCE_STRINGS.en].trim()).not.toBe("");
+    }
+  });
+});

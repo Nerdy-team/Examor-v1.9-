@@ -13,6 +13,7 @@
     "check:molecules": "tsx scripts/check-molecules.mts",
     "gen:isomers": "tsx scripts/gen-isomers.mts",
     "tauri": "tauri",
+    "keymaker": "node scripts/licence/keymaker.mjs",
     "check:diorama": "tsx scripts/check-diorama-perf.mts"
   },
   "dependencies": {

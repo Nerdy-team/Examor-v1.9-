@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nerdy key maker</title>
+<style>
+  :root {
+    --bg: #f5f5f7; --card: #fff; --ink: #1d1d1f; --muted: #6e6e73; --line: #e3e3e8; --soft: #f0f0f3;
+    --accent: #0071e3; --accent-ink: #fff; --good: #1a7f37; --warn: #b25e00; --bad: #c4342b;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 24px; border-bottom: 1px solid var(--line); background: rgba(255,255,255,.85); backdrop-filter: blur(12px); position: sticky; top: 0; z-index: 3; }
+  .mark { font-weight: 750; font-size: 18px; letter-spacing: -.02em; }
+  .mark span { color: var(--muted); font-weight: 500; margin-left: 6px; }
+  header .grow { flex: 1; }
+  .status { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
+
+  .btn { border: 0; border-radius: 9px; padding: 8px 14px; background: var(--soft); cursor: pointer; font-weight: 550; }
+  .btn:hover { background: #e6e6ea; }
+  .btn.primary { background: var(--accent); color: var(--accent-ink); }
+  .btn.primary:hover { background: #0062c4; }
+  .btn.primary:disabled { background: #a7c8ee; cursor: default; }
+  .btn.small { padding: 4px 10px; font-size: 12.5px; border-radius: 7px; }
+  .btn.ghost { background: transparent; color: var(--accent); }
+  .btn.ghost:hover { background: #e8f1fc; }
+  .btn.danger { color: var(--bad); }
+  .btn.danger:hover { background: #fde8e6; }
+
+  .gate { min-height: calc(100% - 60px); display: grid; place-items: center; padding: 24px; }
+  .gate .card { width: 380px; }
+  .gate h1 { font-size: 20px; margin: 0 0 6px; letter-spacing: -.01em; }
+  .gate p { color: var(--muted); margin: 0 0 16px; }
+  .gate .btn.primary { width: 100%; padding: 10px; margin-top: 6px; }
+  .warn { background: #fff6e5; color: #6b4300; border-radius: 10px; padding: 10px 12px; font-size: 13px; margin: 4px 0 14px; }
+
+  .card { background: var(--card); border-radius: 16px; padding: 22px; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 20px rgba(0,0,0,.04); }
+  main { display: grid; grid-template-columns: 430px 1fr; gap: 20px; padding: 20px 24px 28px; align-items: start; max-width: 1500px; margin: 0 auto; }
+  h2 { font-size: 16px; margin: 0 0 4px; letter-spacing: -.01em; }
+  h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 8px; font-weight: 650; }
+  h3:first-of-type { margin-top: 10px; }
+
+  label { display: block; font-size: 12.5px; font-weight: 600; color: var(--muted); margin: 10px 0 4px; }
+  .field { width: 100%; border: 1px solid var(--line); background: #fbfbfd; border-radius: 9px; padding: 7px 10px; outline: none; }
+  .field:focus { border-color: var(--accent); box-shadow: 0 0 0 3px #0071e322; background: #fff; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 3px; min-height: 17px; }
+  .hint.bad { color: var(--bad); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+  .grid2 label { margin-top: 10px; }
+
+  .seg { display: flex; background: var(--soft); border-radius: 9px; padding: 3px; gap: 2px; }
+  .seg button { flex: 1; border: 0; background: transparent; padding: 5px 4px; border-radius: 7px; cursor: pointer; font-size: 13px; white-space: nowrap; }
+  .seg button.on { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12); font-weight: 600; }
+  .summary { margin: 12px 0 0; padding: 10px 12px; background: var(--soft); border-radius: 10px; font-size: 13px; }
+  .check { display: flex; gap: 8px; align-items: center; margin: 12px 0 14px; font-size: 13px; color: var(--muted); font-weight: 400; }
+  .make { width: 100%; padding: 11px; font-size: 15px; }
+
+  .result { margin-top: 12px; border: 1px solid #cfe3d4; background: #f3faf5; border-radius: 12px; padding: 14px; }
+  .result.test { border-color: #f0dcb4; background: #fffaf0; }
+  .result .who { font-weight: 650; font-size: 15px; }
+  .result .meta { color: var(--muted); font-size: 12.5px; margin: 2px 0 10px; }
+  .key { font-family: var(--mono); font-size: 12.5px; word-break: break-all; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; user-select: all; }
+  .actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .error { color: var(--bad); font-size: 13px; margin-top: 8px; min-height: 18px; }
+
+  .tabs { display: flex; gap: 4px; margin-bottom: 14px; align-items: center; }
+  .tabs button { border: 0; background: transparent; padding: 6px 12px; border-radius: 8px; cursor: pointer; font-weight: 600; color: var(--muted); font-size: 14.5px; }
+  .tabs button.on { background: var(--soft); color: var(--ink); }
+  .tabs .count { font-weight: 500; color: var(--muted); margin-left: 4px; }
+  .tabs .grow { flex: 1; }
+  .banner { border-radius: 10px; padding: 9px 12px; font-size: 13px; margin-bottom: 10px; background: #fff6e5; color: #6b4300; display: flex; gap: 10px; align-items: center; }
+  .banner .grow { flex: 1; }
+  .listhead { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; }
+  .listhead .field { flex: 1; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .chips button { border: 1px solid var(--line); background: #fff; border-radius: 99px; padding: 3px 11px; font-size: 12.5px; cursor: pointer; color: var(--muted); }
+  .chips button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .chips b { font-weight: 600; margin-left: 4px; }
+  .path { font-size: 12px; color: var(--muted); margin-top: 10px; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 9px 8px; border-bottom: 1px solid #f0f0f2; vertical-align: top; }
+  tr.row { cursor: pointer; }
+  tr.row:hover td { background: #fafafc; }
+  tr.row.open td { background: #f5f8fd; border-bottom-color: transparent; }
+  td.name > * { display: block; text-align: left; }
+  td.name b { font-weight: 650; }
+  td.name small, td small { color: var(--muted); font-size: 12px; }
+  td.until, td.state { white-space: nowrap; }
+  .badge { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 99px; }
+  .badge.active, .badge.on { background: #e6f4ea; color: var(--good); }
+  .badge.soon { background: #fff1db; color: var(--warn); }
+  .badge.ended, .badge.blocked { background: #fde8e6; color: var(--bad); }
+  .badge.off { background: var(--soft); color: var(--muted); }
+  .code { font-family: var(--mono); font-size: 12px; }
+  .empty { color: var(--muted); text-align: center; padding: 40px 10px; }
+
+  tr.more td { background: #f5f8fd; padding: 4px 14px 16px; }
+  .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 18px; margin: 4px 0 12px; }
+  .facts div span { display: block; font-size: 11.5px; color: var(--muted); }
+  .facts div { overflow-wrap: anywhere; }
+  .history { margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+  .history li { margin: 2px 0; }
+  .history ul { margin: 4px 0 0; padding-left: 18px; }
+
+  .inspect dl { display: grid; grid-template-columns: 120px 1fr; gap: 6px 12px; margin: 14px 0 0; }
+  .inspect dt { color: var(--muted); }
+  .inspect dd { margin: 0; }
+  .verdict { font-weight: 650; }
+  .verdict.good { color: var(--good); }
+  .verdict.bad { color: var(--bad); }
+
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.3); display: grid; place-items: center; z-index: 5; }
+  .modal .card { width: 440px; }
+  .modal p { color: var(--muted); margin: 6px 0 12px; }
+
+  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: #1d1d1f; color: #fff; padding: 8px 14px; border-radius: 10px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 6; }
+  .toast.on { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <div class="mark">Nerdy<span>Key maker</span></div>
+  <div class="grow"></div>
+  <div class="status" id="status" hidden><span class="dot"></span>Unlocked · locks itself after 15 minutes unused</div>
+  <button class="btn small" id="serverBtn" hidden>Server</button>
+  <button class="btn small" id="lockBtn" hidden>Lock</button>
+</header>
+
+<!-- password screens -->
+<section class="gate" id="gateLocked" hidden>
+  <form class="card" id="unlockForm">
+    <h1>Unlock the key maker</h1>
+    <p>Type the password of your private key.</p>
+    <input class="field" type="password" id="pw" autocomplete="current-password" autofocus>
+    <div class="error" id="unlockError"></div>
+    <button class="btn primary" id="unlockBtn">Unlock</button>
+  </form>
+</section>
+
+<section class="gate" id="gatePlain" hidden>
+  <form class="card" id="setForm">
+    <h1>Choose a password</h1>
+    <p>The private key that signs every licence will be locked with it. You will type it each time you open the key maker.</p>
+    <div class="warn"><b>Do not forget it.</b> Without it no new key can be made, and nobody can recover it. Write it down and keep it somewhere safe, away from the computer.</div>
+    <label for="pw1">Password</label>
+    <input class="field" type="password" id="pw1" autocomplete="new-password">
+    <label for="pw2">Type it again</label>
+    <input class="field" type="password" id="pw2" autocomplete="new-password">
+    <div class="hint" id="setHint"></div>
+    <button class="btn primary" id="setBtn" disabled>Lock the key with this password</button>
+    <div class="error" id="setError"></div>
+  </form>
+</section>
+
+<section class="gate" id="gateMissing" hidden>
+  <div class="card">
+    <h1>No private key</h1>
+    <p>There is no private key in <b id="missingFolder"></b>. Put the licences folder there (from your backup, or the locked key file <code>nerdy-private-key.locked.json</code> the team gave you) and open the key maker again.</p>
+  </div>
+</section>
+
+<!-- the key maker -->
+<main id="app" hidden>
+  <section class="card">
+    <form id="issueForm" autocomplete="off">
+      <h2 id="formTitle">New key</h2>
+      <div class="hint" id="formLead">Works offline. The key is tied to the teacher's computer when they activate it.</div>
+
+      <h3>Teacher</h3>
+      <label for="name">Name <span style="font-weight:400">(written in the key, shown in the app)</span></label>
+      <input class="field" id="name" dir="auto" spellcheck="false">
+      <div class="hint" id="nameHint"></div>
+      <div class="grid2">
+        <div><label for="phone">Phone</label><input class="field" id="phone" inputmode="tel" dir="ltr"></div>
+        <div><label for="contact">Facebook / email</label><input class="field" id="contact" dir="auto"></div>
+        <div><label for="wilaya">Wilaya</label><input class="field" id="wilaya" list="wilayas" dir="auto"></div>
+        <div><label for="school">School</label><input class="field" id="school" dir="auto"></div>
+        <div><label for="subject">Subject</label><input class="field" id="subject" list="subjects" dir="auto"></div>
+        <div><label for="level">Level</label><input class="field" id="level" list="levels" dir="auto"></div>
+      </div>
+
+      <h3>Payment</h3>
+      <div class="seg" id="payment">
+        <button type="button" data-v="BaridiMob">BaridiMob</button>
+        <button type="button" data-v="CCP">CCP</button>
+        <button type="button" data-v="Cash">Cash</button>
+        <button type="button" data-v="Free">Free</button>
+      </div>
+      <div class="grid2">
+        <div><label for="amount">Amount (DA)</label><input class="field" id="amount" inputmode="numeric" dir="ltr"></div>
+        <div><label for="receipt">Receipt / reference</label><input class="field" id="receipt" dir="ltr"></div>
+      </div>
+
+      <h3>Licence</h3>
+      <div class="seg" id="length">
+        <button type="button" data-m="6">6 months</button>
+        <button type="button" data-m="12" class="on">12 months</button>
+        <button type="button" data-m="24">24 months</button>
+        <button type="button" data-m="until">Until a date</button>
+      </div>
+      <div class="grid2">
+        <div><label for="from">Starts</label><input class="field" type="date" id="from"></div>
+        <div id="untilBox" hidden><label for="until">Last day</label><input class="field" type="date" id="until"></div>
+      </div>
+      <div class="summary" id="summary"></div>
+      <label for="note">Note</label>
+      <input class="field" id="note" dir="auto">
+      <label class="check"><input type="checkbox" id="test"> Test key: not written to the list</label>
+      <button class="btn primary make" id="makeBtn" disabled>Generate key</button>
+      <button type="button" class="btn ghost small" id="cancelRenew" hidden style="margin-top:8px">Cancel the renewal</button>
+      <div class="error" id="issueError"></div>
+    </form>
+
+    <div class="result" id="result" hidden>
+      <div class="who" id="resWho" dir="auto"></div>
+      <div class="meta" id="resMeta"></div>
+      <div class="key" id="resKey"></div>
+      <div class="actions">
+        <button class="btn primary small" id="copyKey">Copy key</button>
+        <button class="btn small" id="newOne">New key</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="tabs">
+      <button class="on" data-tab="sold">Teachers<span class="count" id="soldCount"></span></button>
+      <button data-tab="inspect">Check a key</button>
+      <div class="grow"></div>
+      <button class="btn small" id="refreshBtn" title="Share the list with the team and ask which keys are activated">Refresh</button>
+    </div>
+
+    <div id="tabSold">
+      <div class="banner" id="netBanner" hidden><span class="grow" id="netText"></span><button class="btn small" id="netAction" hidden>Set the server</button></div>
+      <div class="listhead">
+        <input class="field" id="search" placeholder="Search a name, phone, wilaya, school, subject, note, computer…" dir="auto">
+      </div>
+      <div class="chips" id="chips"></div>
+      <table>
+        <thead><tr><th>Teacher</th><th>Activation</th><th>Works until</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="empty" id="empty" hidden></div>
+      <div class="path" id="salesPath"></div>
+    </div>
+
+    <div id="tabInspect" class="inspect" hidden>
+      <label for="inspectKey">Paste a key (for example one a teacher sends back)</label>
+      <textarea class="field" id="inspectKey" rows="4" style="font-family:var(--mono);font-size:12.5px;resize:vertical" spellcheck="false"></textarea>
+      <div id="inspectOut"></div>
+    </div>
+  </section>
+</main>
+
+<!-- the server's address -->
+<div class="modal" id="serverModal" hidden>
+  <form class="card" id="serverForm">
+    <h2>Activation server</h2>
+    <p>The address of your Cloudflare Worker, shown at the end of <code>npm run deploy</code> (licence-server/README.md). Making keys works without it; it is needed to share the list of teachers with the team, to see which keys are activated and to free or block one. Every team member sets the same address.</p>
+    <input class="field" id="serverUrl" placeholder="https://nerdy-licence.your-name.workers.dev" dir="ltr" spellcheck="false">
+    <div class="error" id="serverError"></div>
+    <div class="actions" style="justify-content:flex-end">
+      <button type="button" class="btn" id="serverCancel">Cancel</button>
+      <button class="btn primary">Save</button>
+    </div>
+  </form>
+</div>
+
+<!-- confirm -->
+<div class="modal" id="confirmModal" hidden>
+  <div class="card">
+    <h2 id="confirmTitle"></h2>
+    <p id="confirmText"></p>
+    <div class="actions" style="justify-content:flex-end">
+      <button class="btn" id="confirmNo">Cancel</button>
+      <button class="btn primary" id="confirmYes"></button>
+    </div>
+  </div>
+</div>
+
+<datalist id="wilayas"></datalist>
+<datalist id="subjects"></datalist>
+<datalist id="levels"></datalist>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+const TOKEN = "__TOKEN__";
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) if (k === "class") e.className = v; else if (k === "on") for (const [ev, f] of Object.entries(v)) e.addEventListener(ev, f); else e[k] = v;
+  e.append(...kids.filter((x) => x !== null && x !== undefined && x !== false));
+  return e;
+};
+let S = null;          // the server's state
+let sales = [];        // the list, newest first
+let online = {};       // key id -> the activation server's line
+let net = "unknown";   // "ok" | "offline" | "no-server" | "unknown"
+let filter = "all";
+let openRow = null;    // "made|id" of the open line
+let renewing = null;   // the line being renewed
+
+const WILAYAS = "Adrar,Chlef,Laghouat,Oum El Bouaghi,Batna,Béjaïa,Biskra,Béchar,Blida,Bouira,Tamanrasset,Tébessa,Tlemcen,Tiaret,Tizi Ouzou,Alger,Djelfa,Jijel,Sétif,Saïda,Skikda,Sidi Bel Abbès,Annaba,Guelma,Constantine,Médéa,Mostaganem,M'Sila,Mascara,Ouargla,Oran,El Bayadh,Illizi,Bordj Bou Arréridj,Boumerdès,El Tarf,Tindouf,Tissemsilt,El Oued,Khenchela,Souk Ahras,Tipaza,Mila,Aïn Defla,Naâma,Aïn Témouchent,Ghardaïa,Relizane,Timimoun,Bordj Badji Mokhtar,Ouled Djellal,Béni Abbès,In Salah,In Guezzam,Touggourt,Djanet,El M'Ghair,El Meniaa".split(",");
+const SUBJECTS = ["Physics", "Chemistry", "Natural sciences", "Mathematics", "Arabic", "French", "English", "History & geography", "Islamic sciences", "Philosophy", "Technology"];
+const LEVELS = ["Primary", "Middle school (CEM)", "Secondary (Lycée)", "University", "Private school"];
+for (const [list, items] of [["wilayas", WILAYAS.map((w, i) => `${String(i + 1).padStart(2, "0")} ${w}`)], ["subjects", SUBJECTS], ["levels", LEVELS]]) for (const v of items) $(list).append(el("option", { value: v }));
+
+async function call(name, body) {
+  const r = await fetch("/api/" + name, { method: "POST", headers: { "x-token": TOKEN, "content-type": "application/json" }, body: JSON.stringify(body || {}) });
+  if (!r.ok) throw new Error("The key maker stopped. Open it again from its launcher.");
+  const out = await r.json();
+  if (out.keyFile) show(out);
+  return out;
+}
+
+function toast(text) {
+  const t = $("toast");
+  t.textContent = text;
+  t.classList.add("on");
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => t.classList.remove("on"), 1800);
+}
+async function copy(text, what) {
+  await navigator.clipboard.writeText(text);
+  toast(what + " copied");
+}
+function confirmBox(title, text, yes) {
+  return new Promise((done) => {
+    $("confirmTitle").textContent = title;
+    $("confirmText").textContent = text;
+    $("confirmYes").textContent = yes;
+    $("confirmModal").hidden = false;
+    const end = (v) => (($("confirmModal").hidden = true), done(v));
+    $("confirmYes").onclick = () => end(true);
+    $("confirmNo").onclick = () => end(false);
+  });
+}
+
+// ---- which screen ----
+function show(state) {
+  const was = S && S.unlocked;
+  S = state;
+  const screen = state.keyFile === "missing" ? "gateMissing" : state.keyFile === "plain" ? "gatePlain" : state.unlocked ? "app" : "gateLocked";
+  for (const id of ["gateMissing", "gatePlain", "gateLocked", "app"]) $(id).hidden = id !== screen;
+  $("status").hidden = $("lockBtn").hidden = $("serverBtn").hidden = screen !== "app";
+  $("missingFolder").textContent = state.folder;
+  $("salesPath").textContent = "List kept in " + state.sales;
+  if (screen === "gateLocked") setTimeout(() => $("pw").focus());
+  if (screen === "gatePlain" && !$("pw1").value) setTimeout(() => $("pw1").focus());
+  if (screen === "app" && !was) {
+    loadSales().then(loadStatuses);
+    setTimeout(() => $("name").focus());
+  }
+}
+
+// ---- password ----
+$("unlockForm").onsubmit = async (e) => {
+  e.preventDefault();
+  $("unlockBtn").disabled = true;
+  $("unlockBtn").textContent = "Unlocking…";
+  $("unlockError").textContent = "";
+  try {
+    const out = await call("unlock", { password: $("pw").value });
+    if (out.error === "wrong-password") $("unlockError").textContent = "Wrong password.";
+    else if (out.error) $("unlockError").textContent = out.error;
+    else $("pw").value = "";
+  } catch (err) { $("unlockError").textContent = err.message; }
+  $("unlockBtn").disabled = false;
+  $("unlockBtn").textContent = "Unlock";
+  $("pw").select();
+};
+
+function checkNewPassword() {
+  const a = $("pw1").value, b = $("pw2").value, min = S ? S.minPassword : 10;
+  let hint = "", ok = false;
+  if (a.length < min) hint = `At least ${min} characters (${a.length} so far). A short sentence is easy to remember.`;
+  else if (b && a !== b) hint = "The two passwords are not the same.";
+  else if (!b) hint = "Now type it again.";
+  else (hint = "Good."), (ok = true);
+  $("setHint").textContent = hint;
+  $("setBtn").disabled = !ok;
+}
+$("pw1").oninput = $("pw2").oninput = checkNewPassword;
+$("setForm").onsubmit = async (e) => {
+  e.preventDefault();
+  $("setBtn").disabled = true;
+  $("setBtn").textContent = "Locking…";
+  try {
+    const out = await call("setPassword", { password: $("pw1").value });
+    if (out.error) $("setError").textContent = out.error;
+    else (($("pw1").value = $("pw2").value = ""), toast("The private key is now locked with your password"));
+  } catch (err) { $("setError").textContent = err.message; }
+  $("setBtn").textContent = "Lock the key with this password";
+  checkNewPassword();
+};
+$("lockBtn").onclick = () => call("lock");
+
+// ---- the server's address ----
+function openServer() {
+  $("serverUrl").value = S.server || "";
+  $("serverError").textContent = "";
+  $("serverModal").hidden = false;
+  $("serverUrl").focus();
+}
+$("serverBtn").onclick = openServer;
+$("netAction").onclick = openServer;
+$("serverCancel").onclick = () => ($("serverModal").hidden = true);
+$("serverForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const out = await call("setServer", { server: $("serverUrl").value });
+  if (out.error) return ($("serverError").textContent = out.error);
+  $("serverModal").hidden = true;
+  loadStatuses();
+};
+
+// ---- dates (all in UTC, like the keys) ----
+const today = () => new Date().toISOString().slice(0, 10);
+function addMonths(ymd, m) {
+  const [y, mo, d] = ymd.split("-").map(Number);
+  return new Date(Date.UTC(y, mo - 1 + m, d)).toISOString().slice(0, 10);
+}
+const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+function nice(ymd) {
+  if (!ymd) return "";
+  return new Date(ymd.slice(0, 10) + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+// ---- the form ----
+const INFO_FIELDS = ["phone", "contact", "wilaya", "school", "subject", "level", "amount", "receipt", "note"];
+const nameBytes = (s) => new TextEncoder().encode(s.trim().normalize("NFC")).length;
+let months = 12;
+let payment = "";
+
+const endDate = () => (months === "until" ? $("until").value : $("from").value ? addMonths($("from").value, months) : "");
+
+function refresh() {
+  const n = nameBytes($("name").value), max = S ? S.maxName : 60;
+  $("nameHint").textContent = n > max ? `Too long: ${n} of ${max} bytes. Shorten it (an Arabic letter takes 2).` : n ? `${n} / ${max} bytes` : "";
+  $("nameHint").className = "hint" + (n > max ? " bad" : "");
+  for (const b of $("length").children) b.classList.toggle("on", String(months) === b.dataset.m);
+  for (const b of $("payment").children) b.classList.toggle("on", payment === b.dataset.v);
+  $("untilBox").hidden = months !== "until";
+  const from = $("from").value, until = endDate();
+  let ok = !!(n && n <= max && from && until);
+  $("summary").textContent = "";
+  if (from && until && until < from) {
+    $("summary").textContent = "The last day is before the start.";
+    ok = false;
+  } else if (from && until) {
+    $("summary").append("Works ", el("b", {}, `${nice(from)} → ${nice(until)}`), `, ${daysBetween(from, until) + 1} days, then 14 days of grace.`);
+  } else $("summary").textContent = "Choose the dates.";
+  $("makeBtn").disabled = !ok;
+  $("makeBtn").textContent = renewing ? ($("test").checked ? "Generate test renewal" : "Generate renewal key") : $("test").checked ? "Generate test key" : "Generate key";
+}
+for (const id of ["name", "from", "until", "test"]) $(id).addEventListener("input", refresh);
+$("length").onclick = (e) => {
+  const m = e.target.dataset && e.target.dataset.m;
+  if (!m) return;
+  if (m === "until" && !$("until").value) $("until").value = endDate() || addMonths(today(), 12);
+  months = m === "until" ? "until" : Number(m);
+  refresh();
+};
+$("payment").onclick = (e) => {
+  const v = e.target.dataset && e.target.dataset.v;
+  if (!v) return;
+  payment = payment === v ? "" : v;
+  refresh();
+};
+
+$("issueForm").onsubmit = async (e) => {
+  e.preventDefault();
+  $("issueError").textContent = "";
+  $("makeBtn").disabled = true;
+  try {
+    const body = { name: $("name").value, from: $("from").value, record: !$("test").checked, payment };
+    for (const f of INFO_FIELDS) body[f] = $(f).value;
+    if (renewing) body.id = renewing.id;
+    if (months === "until") body.until = $("until").value;
+    else body.months = months;
+    const out = await call("issue", body);
+    if (out.error === "locked") return;
+    if (out.error) return ($("issueError").textContent = out.error);
+    const k = out.key;
+    $("issueForm").hidden = true;
+    $("result").hidden = false;
+    $("result").classList.toggle("test", !k.recorded);
+    $("resWho").textContent = k.name;
+    $("resMeta").textContent = `${nice(k.from)} → ${nice(k.until)}` + (renewing ? " · renewal: works on the same computer" : "") + (k.recorded ? " · added to the list" : " · test key, not recorded");
+    $("resKey").textContent = k.key;
+    renewing = null;
+    if (k.recorded) loadSales().then(() => net !== "no-server" && loadStatuses()); // shared with the team when online
+    $("copyKey").focus();
+  } catch (err) { $("issueError").textContent = err.message; }
+  finally { refresh(); }
+};
+$("copyKey").onclick = () => copy($("resKey").textContent, "Key");
+$("newOne").onclick = () => fill({});
+$("cancelRenew").onclick = () => fill({});
+
+/** a fresh form, or one filled for a renewal (same id: the key stays on the same computer) */
+function fill(row, renew = false) {
+  renewing = renew ? row : null;
+  $("name").value = row.name || "";
+  for (const f of INFO_FIELDS) $(f).value = renew && ["amount", "receipt"].includes(f) ? "" : row[f] || "";
+  payment = renew ? "" : row.payment || "";
+  $("test").checked = false;
+  $("name").readOnly = renew; // the name is in the key: a renewal keeps it (a new name needs a new key)
+  if (renew) {
+    // renewed early: the new year follows the old one; renewed late: it starts today
+    const start = row.until >= today() ? row.until : today();
+    $("from").value = today();
+    $("until").value = addMonths(start, 12);
+    months = "until";
+  } else {
+    $("from").value = today();
+    months = 12;
+  }
+  $("formTitle").textContent = renew ? "Renew: " + row.name : "New key";
+  $("formLead").textContent = renew ? "The new key keeps the same id, so it works on the computer the old one is activated on. Send it to the teacher to paste in Nerdy." : "Works offline. The key is tied to the teacher's computer when they activate it.";
+  $("cancelRenew").hidden = !renew;
+  $("issueForm").hidden = false;
+  $("result").hidden = true;
+  $("issueError").textContent = "";
+  refresh();
+  (renew ? $("amount") : $("name")).focus();
+}
+
+// ---- the list ----
+let pending = 0;       // lines made or changed here that the team's list does not have yet
+async function loadSales() {
+  const out = await call("sales");
+  sales = out.rows || [];
+  pending = out.pending || 0;
+  draw();
+}
+
+/** shares the list with the team (the activation server), then asks which keys are activated */
+async function loadStatuses() {
+  $("refreshBtn").disabled = true;
+  $("refreshBtn").textContent = "Refreshing…";
+  try {
+    const out = await call("statuses");
+    if (out.ok) {
+      online = Object.fromEntries(out.rows.map((r) => [r.id, r]));
+      net = "ok";
+    } else net = out.error === "no-server" ? "no-server" : "offline";
+    await loadSales(); // the others' new lines
+  } catch { net = "offline"; }
+  $("refreshBtn").disabled = false;
+  $("refreshBtn").textContent = "Refresh";
+  draw();
+}
+$("refreshBtn").onclick = loadStatuses;
+
+/** a line whose key was renewed (a later key with the same id) */
+const renewed = (r) => sales.some((s) => s.id === r.id && s.until > r.until);
+function untilBadge(until, row) {
+  if (row && renewed(row)) return el("span", { class: "badge off" }, "Renewed");
+  const left = daysBetween(today(), until);
+  if (left < 0) return el("span", { class: "badge ended" }, "Ended");
+  if (left < 30) return el("span", { class: "badge soon" }, left === 0 ? "Last day" : `${left} days left`);
+  return el("span", { class: "badge active" }, "Active");
+}
+
+/** the line's activation: "on" (activated), "off" (not activated), "blocked", "unknown" (no answer) */
+function activation(r) {
+  if (net !== "ok") return { kind: "unknown" };
+  const o = online[r.id];
+  if (o && o.blocked) return { kind: "blocked", o };
+  if (o && o.machine) return { kind: "on", o };
+  return { kind: "off", o };
+}
+function activationCell(r) {
+  const a = activation(r);
+  if (a.kind === "unknown") return el("td", { class: "state" }, el("span", { class: "badge off" }, "—"));
+  if (a.kind === "blocked") return el("td", { class: "state" }, el("span", { class: "badge blocked" }, "Blocked"));
+  if (a.kind === "on") return el("td", { class: "state" }, el("span", { class: "badge on" }, "Activated"), el("br"), el("small", { class: "code" }, a.o.machine + " · " + nice(a.o.activated_at)));
+  return el("td", { class: "state" }, el("span", { class: "badge off" }, a.o && a.o.freed_count ? "Freed" : "Not activated"));
+}
+
+const FILTERS = [
+  ["all", "All", () => true],
+  ["on", "Activated", (r) => activation(r).kind === "on"],
+  ["off", "Not activated", (r) => activation(r).kind === "off"],
+  ["soon", "Ending soon", (r) => { const d = daysBetween(today(), r.until); return d >= 0 && d < 30 && !renewed(r); }],
+  ["ended", "Ended", (r) => r.until < today() && !renewed(r)],
+  ["blocked", "Blocked", (r) => activation(r).kind === "blocked"],
+];
+
+function draw() {
+  // the banner: what the statuses can say
+  $("netBanner").hidden = net === "unknown" || (net === "ok" && !pending);
+  $("netAction").hidden = net !== "no-server";
+  const waiting = pending ? ` ${pending === 1 ? "1 line" : pending + " lines"} made here will be shared with the team then.` : "";
+  $("netText").textContent =
+    net === "no-server" ? "Set the activation server's address to share the list with the team and see which keys are activated. Making keys works without it." + waiting
+    : net === "ok" ? `${pending === 1 ? "1 line" : pending + " lines"} not shared with the team yet: press Refresh.`
+    : "Can't reach the activation server (no internet?). Making keys still works; statuses and the team's new lines will show once online." + waiting;
+
+  // the chips, with counts
+  $("chips").textContent = "";
+  for (const [id, label, test] of FILTERS) {
+    if ((id === "on" || id === "off" || id === "blocked") && net !== "ok") continue;
+    const n = sales.filter(test).length;
+    if (id !== "all" && !n && filter !== id) continue;
+    $("chips").append(el("button", { class: filter === id ? "on" : "", on: { click: () => ((filter = id), draw()) } }, label, el("b", {}, String(n))));
+  }
+
+  const q = $("search").value.trim().toLowerCase();
+  const test = (FILTERS.find((f) => f[0] === filter) || FILTERS[0])[2];
+  const rows = sales.filter(test).filter((r) => {
+    if (!q) return true;
+    const o = online[r.id];
+    return [r.name, ...INFO_FIELDS.map((f) => r[f]), r.payment, r.until, r.key, r.by, o && o.machine].join(" ").toLowerCase().includes(q);
+  });
+  $("soldCount").textContent = sales.length ? String(sales.length) : "";
+  const body = $("rows");
+  body.textContent = "";
+  for (const r of rows) {
+    const id = r.made + "|" + r.id;
+    const open = openRow === id;
+    const sub = [r.phone, r.wilaya, r.subject, r.school].filter(Boolean).join(" · ");
+    const tr = el("tr", { class: "row" + (open ? " open" : ""), on: { click: () => ((openRow = open ? null : id), draw()) } },
+      el("td", { class: "name" }, el("b", { dir: "auto" }, r.name), sub ? el("small", { dir: "auto" }, sub) : null),
+      activationCell(r),
+      el("td", { class: "until" }, nice(r.until), el("br"), untilBadge(r.until, r)),
+    );
+    body.append(tr);
+    if (open) body.append(details(r));
+  }
+  $("empty").hidden = rows.length > 0;
+  $("empty").textContent = sales.length ? "Nothing matches." : "No key yet. Each key you generate (not a test key) is added here.";
+}
+$("search").oninput = draw;
+
+/** the open line: everything kept, and what can be done */
+function details(r) {
+  const a = activation(r);
+  const fact = (label, value) => (value ? el("div", {}, el("span", {}, label), value) : null);
+  const facts = el("div", { class: "facts" },
+    fact("Phone", r.phone), fact("Facebook / email", r.contact), fact("Wilaya", r.wilaya),
+    fact("School", r.school), fact("Subject", r.subject), fact("Level", r.level),
+    fact("Payment", [r.payment, r.amount && r.amount + " DA", r.receipt].filter(Boolean).join(" · ")),
+    fact("Made", nice(r.made) + (r.by ? " on " + r.by : "") + " · works " + nice(r.from) + " → " + nice(r.until)),
+    fact("Note", r.note),
+    a.kind === "on" ? fact("Computer", a.o.machine + " (since " + nice(a.o.activated_at) + ", last seen " + nice(a.o.last_seen) + ")") : null,
+    fact("Key id", el("span", { class: "code" }, r.id)),
+  );
+  const btn = (label, run, cls = "") => el("button", { class: "btn small " + cls, on: { click: (e) => (e.stopPropagation(), run()) } }, label);
+  const acts = el("div", { class: "actions" },
+    btn("Copy key", () => copy(r.key, "Key"), "primary"),
+    btn("Renew", () => fill(r, true)),
+    btn("Edit info", () => edit(r)),
+    a.kind === "on" ? btn("Free this key", () => free(r)) : null,
+    net === "ok" ? (a.kind === "blocked" ? btn("Unblock", () => block(r, false)) : btn("Block", () => block(r, true), "danger")) : null,
+    net === "ok" ? btn("History", () => history(r)) : null,
+  );
+  const hist = historyBox(r);
+  return el("tr", { class: "more", on: { click: (e) => e.stopPropagation() } }, el("td", { colSpan: 3 }, facts, acts, hist));
+}
+
+async function free(r) {
+  const o = online[r.id];
+  if (!(await confirmBox("Free this key?", `${r.name}'s key is activated on ${o.machine}. Freed, it can be activated on another computer; the old one stops within 30 days (at its next check online).`, "Free the key"))) return;
+  const out = await call("free", { id: r.id });
+  if (!out.ok) return toast(out.error === "offline" ? "No internet: try again once online" : "Could not free it: " + out.error);
+  toast("Freed: the teacher can paste the same key on the new computer");
+  loadStatuses();
+}
+async function block(r, on) {
+  if (on && !(await confirmBox("Block this key?", `${r.name}'s key will stop working: at the next check online (within 30 days), Nerdy removes it, and it cannot be activated again until you unblock it.`, "Block the key"))) return;
+  const out = await call("block", { id: r.id, blocked: on });
+  if (!out.ok) return toast(out.error === "offline" ? "No internet: try again once online" : "Could not do it: " + out.error);
+  toast(on ? "Blocked" : "Unblocked");
+  loadStatuses();
+}
+const WHAT = { activated: "Activated", "refused-other-machine": "Refused on another computer", "refused-blocked": "Refused (blocked)", freed: "Freed", blocked: "Blocked", unblocked: "Unblocked", "check-moved": "Old computer told it moved", "check-freed": "Old computer told it was freed", "check-blocked": "Computer told it is blocked" };
+const histories = {}; // "made|id" -> what History shows (kept, so a refresh of the list does not wipe it)
+async function history(r) {
+  const line = r.made + "|" + r.id;
+  histories[line] = "Loading…";
+  draw();
+  const out = await call("history", { id: r.id });
+  histories[line] = !out.ok ? "No internet." : !out.events.length ? "Nothing yet: never activated." : out.events;
+  draw();
+}
+function historyBox(r) {
+  const h = histories[r.made + "|" + r.id];
+  const box = el("div", { class: "history" });
+  if (typeof h === "string") box.textContent = h;
+  else if (h) box.append(el("ul", {}, ...h.map((e) => el("li", {}, `${nice(e.at)} ${e.at.slice(11, 16)} · ${WHAT[e.what] || e.what}` + (e.machine ? ` · ${e.machine}` : "")))));
+  return box;
+}
+
+// editing what is kept about a teacher (not the key)
+function edit(r) {
+  const box = el("form", { class: "card", on: { submit: async (e) => {
+    e.preventDefault();
+    const body = { key: r.key, made: r.made };
+    for (const f of [...INFO_FIELDS, "payment"]) body[f] = box.querySelector("#e_" + f).value;
+    const out = await call("update", body);
+    if (out.error) return (box.querySelector(".error").textContent = out.error);
+    modal.remove();
+    toast("Saved");
+    loadSales().then(() => net !== "no-server" && loadStatuses());
+  } } },
+    el("h2", { dir: "auto" }, r.name),
+    el("p", {}, "What you keep about this teacher. The name is written in the key and cannot change here."),
+    el("div", { class: "grid2" }, ...[...INFO_FIELDS.filter((f) => f !== "note"), "payment"].map((f) => el("div", {}, el("label", { htmlFor: "e_" + f }, f[0].toUpperCase() + f.slice(1)), el("input", { class: "field", id: "e_" + f, value: r[f] || "", dir: "auto" })))),
+    el("label", { htmlFor: "e_note" }, "Note"), el("input", { class: "field", id: "e_note", value: r.note || "", dir: "auto" }),
+    el("div", { class: "error" }),
+    el("div", { class: "actions", style: "justify-content:flex-end" }, el("button", { type: "button", class: "btn", on: { click: () => modal.remove() } }, "Cancel"), el("button", { class: "btn primary" }, "Save")),
+  );
+  const modal = el("div", { class: "modal" }, box);
+  document.body.append(modal);
+  box.querySelector("#e_phone").focus();
+}
+
+// ---- tabs and checking a key ----
+$("app").querySelector(".tabs").onclick = (e) => {
+  const b = e.target.closest("button[data-tab]");
+  if (!b) return;
+  for (const x of b.parentElement.querySelectorAll("button[data-tab]")) x.classList.toggle("on", x === b);
+  $("tabSold").hidden = b.dataset.tab !== "sold";
+  $("tabInspect").hidden = b.dataset.tab !== "inspect";
+  if (b.dataset.tab === "inspect") $("inspectKey").focus();
+};
+$("inspectKey").oninput = async () => {
+  const out = $("inspectOut");
+  const text = $("inspectKey").value.trim();
+  out.textContent = "";
+  if (!text) return;
+  const r = await call("inspect", { key: text });
+  if (r.error) return out.append(el("div", { class: "error" }, "Not a Nerdy key: " + r.error + "."));
+  const dl = el("dl");
+  const add = (k, v) => dl.append(el("dt", {}, k), el("dd", {}, v));
+  add("Signature", el("span", { class: "verdict " + (r.genuine ? "good" : "bad") }, r.genuine ? "✓ Made by you" : "✗ Not made by you (changed, or made with another key)"));
+  add("Name", el("span", { dir: "auto" }, r.name));
+  add("Works", el("span", {}, `${nice(r.from)} → ${nice(r.until)} `, untilBadge(r.until)));
+  add("Key id", el("span", { class: "code" }, r.id));
+  const sold = sales.find((s) => s.key.replace(/\s+/g, "") === text.replace(/\s+/g, ""));
+  add("In your list", sold ? "Yes, made " + nice(sold.made) : sales.some((s) => s.id === r.id) ? "Another key with the same id (a renewal) is" : "No");
+  const st = el("span", {}, "Asking the server…");
+  add("Activation", st);
+  out.append(dl);
+  if (r.genuine) {
+    const s = await call("status", { id: r.id });
+    st.textContent = !s.ok ? (s.error === "no-server" ? "Server not set" : "No internet") : !s.rows.length ? "Not activated" : s.rows[0].blocked ? "Blocked" : s.rows[0].machine ? `Activated on ${s.rows[0].machine} since ${nice(s.rows[0].activated_at)}` : "Not activated (freed)";
+  } else st.textContent = "—";
+};
+
+// ---- keep alive; stop the server when the window closes ----
+setInterval(() => call("ping").catch(() => {}), 10000);
+addEventListener("pagehide", () => navigator.sendBeacon("/bye?t=" + TOKEN));
+
+fill({});
+call("state").catch((e) => alert(e.message));
+</script>
+</body>
+</html>

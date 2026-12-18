@@ -38,6 +38,7 @@ import { keepExam } from "./myExams";
 import { saveAutosave } from "./storage";
 import { moveSlotTo, removeBlock, settleTextboxes, stepSlot } from "./textboxSlots";
 import { buildDoc, type Template } from "./templates";
+import { canEdit } from "@/app/_licence/licence";
 import type { Block, BlockData, BlockLayout, BlockType, EquationBlock, ExamDoc, ExamMeta, HeaderFooterConfig, Page, PageBorder, PageFormat, PageMargins } from "./types";
 import type { T } from "./uiLang";
 
@@ -159,6 +160,10 @@ export function useExam(initial: ExamDoc, t?: T) {
   // (typing). `silent` changes never create an undo step (e.g. equation re-render). A change that changes nothing starts no step: the next one
   // with its key is a step of its own, not a part of the step before (an eraser that first touches nothing, then cuts a stroke).
   const commit = useCallback((update: (d: ExamDoc) => ExamDoc, opts: { key?: string; silent?: boolean; whole?: boolean; fresh?: boolean } = {}) => {
+    // An expired licence makes the exam read-only: every change comes through here and is dropped (opening an exam, a
+    // whole-file step, still works, so exams can be opened, printed and exported; so do `silent` steps, which only redraw
+    // what is there, like an equation's picture). The licence notice shows itself.
+    if (!opts.whole && !opts.silent && !canEdit()) return;
     const now = Date.now();
     const shown: Part = opts.whole ? "exam" : partRef.current;
     setHist((h) => {

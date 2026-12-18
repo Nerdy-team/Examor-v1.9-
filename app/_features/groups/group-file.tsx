@@ -1,6 +1,7 @@
 import { FileIcon } from "@/app/_components/icons";
 import type { Group } from "@/app/_features/core/types";
 import { fileHistoryAction } from "@/app/_features/actions/file-history";
+import { fileLicenceAction } from "@/app/_features/actions/file-licence";
 import { fileMyExamsAction } from "@/app/_features/actions/file-my-exams";
 import { fileHomeAction } from "@/app/_features/actions/file-home";
 import { fileElectricityLabAction } from "@/app/_features/actions/file-electricity-lab";
@@ -45,6 +46,7 @@ export const fileGroup: Group = {
     fileSaveAction,
     fileSaveAsAction,
     fileHistoryAction,
+    fileLicenceAction,
     filePreviewAction,
     langEnAction,
     langFrAction,

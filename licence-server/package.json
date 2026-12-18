@@ -1,0 +1,17 @@
+{
+  "name": "nerdy-licence-server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "schema": "wrangler d1 execute nerdy-licence --remote --file schema.sql",
+    "schema:local": "wrangler d1 execute nerdy-licence --local --file schema.sql"
+  },
+  "devDependencies": {
+    "wrangler": "4.176.0"
+  },
+  "allowScripts": {
+    "workerd@1.20261216.1": true
+  }
+}

@@ -1,0 +1,15 @@
+# Nerdy activation server. How to put it online: README.md.
+name = "nerdy-licence"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# the seller's public key (made by scripts/licence/keygen.mjs on 2026-12-17; the same bytes as in src-tauri/src/licence.rs)
+MASTER_PUBLIC = "f68aadaf75556f25c0ae663aa7b870786e1e5f454884d667d49e94f80eea400b"
+# PROOF_KEY is a secret: npx wrangler secret put PROOF_KEY
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nerdy-licence"
+# filled in by README step 3 (npx wrangler d1 create nerdy-licence prints it)
+database_id = "00000000-0000-0000-0000-000000000000"

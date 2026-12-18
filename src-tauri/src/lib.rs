@@ -1,3 +1,5 @@
+mod licence;
+
 // The page as a PDF file at `path`, written by WebView2 itself (what its print would give): the exam's sheets, which the page shows
 // only when printed (app/_lib/print.ts), as vector pages with the fonts' letters in them, each sheet of its own size (CSS @page).
 // `width` and `height`: the paper, in inches (the first sheet's), for when the CSS size is not taken.
@@ -58,7 +60,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![export_pdf])
+        .invoke_handler(tauri::generate_handler![export_pdf, licence::licence_status, licence::licence_prepare, licence::licence_activate, licence::licence_confirm, licence::licence_drop])
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
