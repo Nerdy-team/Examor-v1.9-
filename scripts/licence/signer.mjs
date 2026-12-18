@@ -4,9 +4,10 @@
 // The private key is kept ENCRYPTED in ../licences/nerdy-private-key.locked.json: scrypt (N = 2^17, r = 8, p = 1) turns
 // the password into an AES-256-GCM key that encrypts the key's PKCS#8 bytes. A copy of the file is useless without the
 // password. (Before a password is set, the key is the plain nerdy-private-key.pem made by keygen.mjs; setting the password
-// replaces it by the locked file.)
+// replaces it by the locked file.) Changing the password writes a new locked file for the same key: copies of the old
+// file (a teammate's) still open with the old password.
 import { createCipheriv, createDecipheriv, createPrivateKey, createPublicKey, randomBytes, scryptSync, sign, verify } from "node:crypto";
-import { appendFileSync, existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { ADMIN_CONTEXT, addMonths, dateOf, dayOf, keyText, makePayload, parsePayload, readKey } from "./format.mjs";
 import { LOCKED_KEY, PRIVATE_KEY, SALES, checkOutsideRepo } from "./folder.mjs";
@@ -29,7 +30,11 @@ export function unlockKey(password) {
   const state = keyFileState();
   if (state === "missing") throw new Error(`no private key in ${LOCKED_KEY}`);
   if (state === "plain") return createPrivateKey(readFileSync(PRIVATE_KEY));
-  const f = JSON.parse(readFileSync(LOCKED_KEY, "utf8"));
+  return openLocked(JSON.parse(readFileSync(LOCKED_KEY, "utf8")), password);
+}
+
+/** the key in a locked file's contents; throws "wrong password" */
+function openLocked(f, password) {
   const kdf = scryptSync(String(password ?? "").normalize("NFC"), Buffer.from(f.salt, "base64"), 32, { N: f.N, r: f.r, p: f.p, maxmem: SCRYPT.maxmem });
   const d = createDecipheriv("aes-256-gcm", kdf, Buffer.from(f.iv, "base64"));
   d.setAuthTag(Buffer.from(f.tag, "base64"));
@@ -47,9 +52,50 @@ export function unlockKey(password) {
 /** Locks the plain key with a password: writes the locked file, checks it opens to the same key, then deletes the plain one. */
 export function setPassword(password) {
   if (keyFileState() !== "plain") throw new Error("there is no unlocked key file to protect");
+  const pw = newPassword(password);
+  const key = createPrivateKey(readFileSync(PRIVATE_KEY));
+  const tmp = LOCKED_KEY + ".new";
+  writeFileSync(tmp, JSON.stringify(lockedFile(key, pw), null, 2), { flag: "wx" });
+  renameSync(tmp, LOCKED_KEY);
+  // it must open with the password, to the very same key, before the plain file goes
+  const back = unlockKey(pw);
+  if (rawPublic(back) !== rawPublic(key)) throw new Error("the locked file does not give back the same key");
+  unlinkSync(PRIVATE_KEY);
+  return back;
+}
+
+/**
+ * Locks the key with a new password: the old password must open the current locked file; the new file is written next
+ * to it and must open with the new password to the same key before it replaces the old one (nothing changes otherwise).
+ */
+export function changePassword(oldPassword, password) {
+  if (keyFileState() !== "locked") throw new Error("the key has no password to change yet");
+  const key = unlockKey(oldPassword);
+  const pw = newPassword(password);
+  if (pw === String(oldPassword ?? "").normalize("NFC")) throw new Error("the new password is the same as the old one");
+  const tmp = LOCKED_KEY + ".new";
+  rmSync(tmp, { force: true });
+  writeFileSync(tmp, JSON.stringify(lockedFile(key, pw), null, 2), { flag: "wx" });
+  let back;
+  try {
+    back = openLocked(JSON.parse(readFileSync(tmp, "utf8")), pw);
+    if (rawPublic(back) !== rawPublic(key)) throw new Error("the new locked file does not give back the same key");
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
+  renameSync(tmp, LOCKED_KEY);
+  return back;
+}
+
+function newPassword(password) {
   const pw = String(password ?? "").normalize("NFC");
   if (pw.length < MIN_PASSWORD) throw new Error(`the password needs at least ${MIN_PASSWORD} characters`);
-  const key = createPrivateKey(readFileSync(PRIVATE_KEY));
+  return pw;
+}
+
+/** a locked file's contents: the key encrypted with the password */
+function lockedFile(key, pw) {
   const salt = randomBytes(16);
   const iv = randomBytes(12);
   const kdf = scryptSync(pw, salt, 32, SCRYPT);
@@ -68,14 +114,7 @@ export function setPassword(password) {
     data: data.toString("base64"),
     publicKey: rawPublic(key),
   };
-  const tmp = LOCKED_KEY + ".new";
-  writeFileSync(tmp, JSON.stringify(file, null, 2), { flag: "wx" });
-  renameSync(tmp, LOCKED_KEY);
-  // it must open with the password, to the very same key, before the plain file goes
-  const back = unlockKey(pw);
-  if (rawPublic(back) !== rawPublic(key)) throw new Error("the locked file does not give back the same key");
-  unlinkSync(PRIVATE_KEY);
-  return back;
+  return file;
 }
 
 /** what the seller keeps about each teacher (only in keys-issued.csv, never in the key), to find them again */

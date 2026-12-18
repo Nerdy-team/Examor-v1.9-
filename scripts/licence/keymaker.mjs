@@ -18,7 +18,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LICENCES, SALES, SETTINGS } from "./folder.mjs";
 import { MAX_NAME } from "./format.mjs";
-import { INFO, MIN_PASSWORD, adminRequest, inspectKey, issueKey, keyFileState, mergeShared, readSales, salesToSend, setPassword, unlockKey, updateInfo } from "./signer.mjs";
+import { INFO, MIN_PASSWORD, adminRequest, changePassword, inspectKey, issueKey, keyFileState, mergeShared, readSales, salesToSend, setPassword, unlockKey, updateInfo } from "./signer.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PAGE = resolve(here, "keymaker.html");
@@ -119,6 +119,21 @@ const api = {
   },
   setPassword({ password }) {
     privateKey = setPassword(password);
+    lastUse = Date.now();
+    return state();
+  },
+  // the old password is asked again even though the window is unlocked (someone at an unlocked window cannot change it)
+  async changePassword({ old, password }) {
+    unlocked();
+    if (failures) await sleep(Math.min(8000, 500 * 2 ** failures));
+    try {
+      privateKey = changePassword(old, password);
+    } catch (e) {
+      if (e.message !== "wrong password") throw e;
+      failures++;
+      return { ...state(), error: "wrong-password" };
+    }
+    failures = 0;
     lastUse = Date.now();
     return state();
   },

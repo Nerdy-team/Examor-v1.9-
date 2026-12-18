@@ -40,6 +40,12 @@ A `licences` folder somewhere else also works: set `NERDY_LICENCES=<folder>`. Th
 
 Never make a new private key or server key: every key already sold, and every copy of Nerdy already installed, depends on them.
 
+## Changing the password
+
+**Change password** (top right, once unlocked) asks for the current password and the new one twice, then locks the same private key again with the new password. Keys already sold and installed copies of Nerdy are not affected.
+
+Copies of `nerdy-private-key.locked.json` on other computers still open with the old password. When someone leaves the team: change the password, then give the new file and the new password, in person, to each member who stays, and ask them to replace their file. Keep your backup up to date with the new file.
+
 ## Trying it out: the practice setup (test keys)
 
 Double-click `scripts\licence\Licence practice (test keys).cmd`, or run `npm run licence:sandbox`. It starts, on this computer only:

@@ -134,6 +134,7 @@
   <div class="grow"></div>
   <div class="status" id="status" hidden><span class="dot"></span>Unlocked · locks itself after 15 minutes unused</div>
   <button class="btn small" id="serverBtn" hidden>Server</button>
+  <button class="btn small" id="pwBtn" hidden>Change password</button>
   <button class="btn small" id="lockBtn" hidden>Lock</button>
 </header>
 
@@ -277,6 +278,27 @@
   </form>
 </div>
 
+<!-- change the password -->
+<div class="modal" id="pwModal" hidden>
+  <form class="card" id="pwForm">
+    <h2>Change the password</h2>
+    <p>The private key stays the same: every key already sold keeps working.</p>
+    <label for="pwOld">Current password</label>
+    <input class="field" type="password" id="pwOld" autocomplete="current-password">
+    <label for="pwNew1">New password</label>
+    <input class="field" type="password" id="pwNew1" autocomplete="new-password">
+    <label for="pwNew2">Type the new one again</label>
+    <input class="field" type="password" id="pwNew2" autocomplete="new-password">
+    <div class="hint" id="pwHint"></div>
+    <div class="warn">Copies of the key file on other computers still open with the old password. Give the new file (<code>nerdy-private-key.locked.json</code>) and the new password, in person, to each teammate who stays, and ask them to replace their file.</div>
+    <div class="error" id="pwError"></div>
+    <div class="actions" style="justify-content:flex-end">
+      <button type="button" class="btn" id="pwCancel">Cancel</button>
+      <button class="btn primary" id="pwSave" disabled>Change password</button>
+    </div>
+  </form>
+</div>
+
 <!-- confirm -->
 <div class="modal" id="confirmModal" hidden>
   <div class="card">
@@ -354,7 +376,8 @@ function show(state) {
   S = state;
   const screen = state.keyFile === "missing" ? "gateMissing" : state.keyFile === "plain" ? "gatePlain" : state.unlocked ? "app" : "gateLocked";
   for (const id of ["gateMissing", "gatePlain", "gateLocked", "app"]) $(id).hidden = id !== screen;
-  $("status").hidden = $("lockBtn").hidden = $("serverBtn").hidden = screen !== "app";
+  $("status").hidden = $("lockBtn").hidden = $("serverBtn").hidden = $("pwBtn").hidden = screen !== "app";
+  if (screen !== "app") closePassword();
   $("missingFolder").textContent = state.folder;
   // the practice setup (sandbox.mjs): throwaway keys, said everywhere so it is never taken for the real one
   $("testMark").hidden = !state.label;
@@ -411,6 +434,48 @@ $("setForm").onsubmit = async (e) => {
   checkNewPassword();
 };
 $("lockBtn").onclick = () => call("lock");
+
+// ---- change the password ----
+function closePassword() {
+  $("pwModal").hidden = true;
+  $("pwOld").value = $("pwNew1").value = $("pwNew2").value = "";
+}
+function checkChange() {
+  const old = $("pwOld").value, a = $("pwNew1").value, b = $("pwNew2").value, min = S ? S.minPassword : 10;
+  let hint = "", ok = false;
+  if (!old) hint = "Type the current password first.";
+  else if (a.length < min) hint = `New password: at least ${min} characters (${a.length} so far).`;
+  else if (a === old) hint = "The new password is the same as the current one.";
+  else if (b && a !== b) hint = "The two new passwords are not the same.";
+  else if (!b) hint = "Now type the new one again.";
+  else (hint = "Good."), (ok = true);
+  $("pwHint").textContent = hint;
+  $("pwSave").disabled = !ok;
+}
+$("pwOld").oninput = $("pwNew1").oninput = $("pwNew2").oninput = () => (($("pwError").textContent = ""), checkChange());
+$("pwBtn").onclick = () => {
+  closePassword();
+  $("pwError").textContent = "";
+  checkChange();
+  $("pwModal").hidden = false;
+  $("pwOld").focus();
+};
+$("pwCancel").onclick = closePassword;
+$("pwForm").onsubmit = async (e) => {
+  e.preventDefault();
+  $("pwSave").disabled = true;
+  $("pwSave").textContent = "Changing…";
+  $("pwError").textContent = "";
+  try {
+    const out = await call("changePassword", { old: $("pwOld").value, password: $("pwNew1").value });
+    if (out.error === "wrong-password") ($("pwError").textContent = "The current password is wrong."), $("pwOld").select();
+    else if (out.error === "locked") closePassword();
+    else if (out.error) $("pwError").textContent = out.error;
+    else closePassword(), toast("Password changed");
+  } catch (err) { $("pwError").textContent = err.message; }
+  $("pwSave").textContent = "Change password";
+  if (!$("pwModal").hidden) checkChange();
+};
 
 // ---- the server's address ----
 function openServer() {

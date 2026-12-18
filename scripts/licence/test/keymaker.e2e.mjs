@@ -1,8 +1,8 @@
 // The key maker window (scripts/licence/keymaker.mjs + keymaker.html) with a local activation server, throwaway keys and a
-// throwaway licences folder: password, Generate key, the Teachers list, search, edit, free, block, renew, check, offline.
+// throwaway licences folder: password, Generate key, the Teachers list, search, edit, free, block, renew, check, offline, change password.
 //   node scripts/licence/test/keymaker.e2e.mjs [--shots <folder>]
 import { execFileSync } from "node:child_process";
-import { readFileSync, rmSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { REPO, browser, keyMaker, localServer, post, stop, tempFolder, tester } from "./common.mjs";
 
@@ -137,6 +137,44 @@ try {
   await page.waitForSelector("#result:not([hidden])");
   t.ok((await page.textContent("#resKey")).startsWith("NERDY-"), "offline: Generate key still works");
   await shot(page, "keymaker-4-offline.png");
+
+  // Change password: a wrong current one changes nothing; then the new one opens the same key, the old one no longer does
+  const lockedPath = join(folder, "nerdy-private-key.locked.json");
+  const before = readFileSync(lockedPath, "utf8");
+  await page.click("#pwBtn");
+  await page.waitForSelector("#pwModal:not([hidden])");
+  t.ok(await page.$eval("#pwSave", (e) => e.disabled), "Change password: the button waits for both passwords");
+  await page.fill("#pwOld", "not the password");
+  await page.fill("#pwNew1", "a brand new password 7");
+  await page.fill("#pwNew2", "a brand new password 7");
+  await page.click("#pwSave");
+  await page.waitForFunction(() => document.querySelector("#pwError").textContent.includes("wrong"), null, { timeout: 30000 });
+  t.ok(readFileSync(lockedPath, "utf8") === before, "a wrong current password changes nothing");
+  await page.fill("#pwOld", "throwaway password 99");
+  await page.fill("#pwNew2", "a brand new password 8");
+  t.ok((await page.textContent("#pwHint")).includes("not the same"), "two different new passwords are refused");
+  await page.fill("#pwNew2", "a brand new password 7");
+  await shot(page, "keymaker-5-password.png");
+  await page.click("#pwSave");
+  await page.waitForSelector("#pwModal", { state: "hidden", timeout: 60000 });
+  const after = readFileSync(lockedPath, "utf8");
+  t.ok(after !== before && JSON.parse(after).publicKey === JSON.parse(before).publicKey, "the key file is locked again, with the same key inside");
+  t.ok(await page.isVisible("#app"), "the window stays unlocked");
+  t.ok(!readdirSync(folder).some((f) => f.endsWith(".new")), "no half-written file is left");
+  await page.click("#lockBtn");
+  await page.waitForSelector("#gateLocked:not([hidden])");
+  await page.fill("#pw", "throwaway password 99");
+  await page.press("#pw", "Enter");
+  await page.waitForFunction(() => document.querySelector("#unlockError").textContent.includes("Wrong"), null, { timeout: 30000 });
+  t.ok(true, "the old password no longer opens it");
+  await page.fill("#pw", "a brand new password 7");
+  await page.press("#pw", "Enter");
+  await page.waitForSelector("#app:not([hidden])", { timeout: 60000 });
+  await page.click("#newOne");
+  await page.fill("#name", "After the change");
+  await page.click("#makeBtn");
+  await page.waitForSelector("#result:not([hidden])");
+  t.ok((await page.textContent("#resKey")).startsWith("NERDY-"), "the new password opens it and keys are made");
 
   // lock + wrong password
   await page.click("#lockBtn");
