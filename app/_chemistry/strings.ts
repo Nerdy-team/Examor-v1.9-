@@ -3,7 +3,7 @@
 // only (statuses, empty results and tooltips are fine).
 
 export const EN = {
-  "app.name": "Examor Lab",
+  "app.name": "Nerdy Lab",
   "app.chemistry": "Chemistry",
   "app.mode3d": "3D",
   "app.mode2d": "2D",
@@ -349,7 +349,7 @@ export type StringKey = keyof typeof EN;
 type Dictionary = Record<StringKey, string>;
 
 export const FR: Dictionary = {
-  "app.name": "Examor Lab",
+  "app.name": "Nerdy Lab",
   "app.chemistry": "Chimie",
   "app.mode3d": "3D",
   "app.mode2d": "2D",
@@ -692,7 +692,7 @@ export const FR: Dictionary = {
 };
 
 export const AR: Dictionary = {
-  "app.name": "Examor Lab",
+  "app.name": "Nerdy Lab",
   "app.chemistry": "كيمياء",
   "app.mode3d": "ثلاثي الأبعاد",
   "app.mode2d": "ثنائي الأبعاد",

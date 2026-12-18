@@ -5,7 +5,7 @@ import { THEME_BOOT_SCRIPT } from "@/app/_lib/themeBoot";
 import LicenceGate from "@/app/_licence/LicenceGate";
 
 export const metadata: Metadata = {
-  title: "Exam Builder",
+  title: "Nerdy",
   description: "Create clean exam papers in minutes",
 };
 

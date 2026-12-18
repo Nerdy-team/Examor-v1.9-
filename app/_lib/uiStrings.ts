@@ -55,7 +55,7 @@ export const FR: Record<string, string> = {
   // ---- Messages ----
   "Exam saved": "Examen enregistré",
   "Could not save: {error}": "Impossible d'enregistrer : {error}",
-  "This file is not an Exam Builder file": "Ce fichier n'est pas un fichier Exam Builder",
+  "This file is not a Nerdy exam": "Ce fichier n'est pas un examen Nerdy",
   "Opened “{title}”": "« {title} » ouvert",
   "Before opening “{title}”": "Avant l'ouverture de « {title} »",
   "Before restoring a version": "Avant la restauration d'une version",
@@ -648,7 +648,7 @@ export const FR: Record<string, string> = {
   "Banner": "Bannière",
   "Elegant": "Élégant",
   // ---- Onboarding wizard ----
-  "Welcome to Examor": "Bienvenue dans Examor",
+  "Welcome to Nerdy": "Bienvenue dans Nerdy",
   "Two quick choices will set up your paper: the margins, then the page structure. You can change everything later.": "Deux choix rapides pour configurer votre feuille d'examen. Vous pourrez tout modifier plus tard.",
   "Get started": "Commencer",
   "Custom": "Personnalisé",
@@ -1414,7 +1414,7 @@ export const AR: Record<string, string> = {
   // ---- Messages ----
   "Exam saved": "تم حفظ الامتحان",
   "Could not save: {error}": "تعذّر الحفظ: {error}",
-  "This file is not an Exam Builder file": "هذا الملف ليس ملف Exam Builder",
+  "This file is not a Nerdy exam": "هذا الملف ليس امتحان Nerdy",
   "Opened “{title}”": "تم فتح «{title}»",
   "Before opening “{title}”": "قبل فتح «{title}»",
   "Before restoring a version": "قبل استرجاع نسخة",
@@ -2007,7 +2007,7 @@ export const AR: Record<string, string> = {
   "Banner": "لافتة",
   "Elegant": "أنيق",
   // ---- Onboarding wizard ----
-  "Welcome to Examor": "مرحبا بك في Examor",
+  "Welcome to Nerdy": "مرحبا بك في Nerdy",
   "Two quick choices will set up your paper: the margins, then the page structure. You can change everything later.": "اختياران سريعان لإعداد ورقتك: الهوامش، ثم بنية الصفحة. يمكنك تعديل كل شيء لاحقًا.",
   "Get started": "ابدأ",
   "Custom": "مخصص",

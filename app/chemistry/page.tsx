@@ -7,7 +7,7 @@ import { chemistryFonts } from "./fonts";
 // and from the physics Lab (its code imports nothing from them).
 
 export const metadata: Metadata = {
-  title: "Examor Lab · Chemistry 2D",
+  title: "Nerdy Lab · Chemistry 2D",
   description: "A chemistry lab bench drawn as diagrams: build an experiment, run it, measure it",
 };
 

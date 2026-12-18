@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import LabsHub from "../_home/LabsHub";
 
 export const metadata: Metadata = {
-  title: "Examor Labs",
+  title: "Nerdy Labs",
   description: "Live simulations and educational videos",
 };
 

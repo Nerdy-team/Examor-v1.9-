@@ -22,7 +22,7 @@ const Editor = dynamic(
 // switch from the home screen shows the editor coming. The side panels are left out: which ones show is the teacher's choice.
 function EditorSkeleton() {
   return (
-    <div className="flex h-screen flex-col bg-canvas" role="status" aria-label="Loading Exam Builder…">
+    <div className="flex h-screen flex-col bg-canvas" role="status" aria-label="Loading Nerdy…">
       <div className="h-9 shrink-0 border-b border-line bg-surface" />
       <div className="flex min-h-0 flex-1 justify-center overflow-hidden px-6 pt-8">
         <div className="aspect-[210/297] h-[calc(100vh-7rem)] max-w-full rounded-sm bg-surface p-10 shadow-sm motion-safe:animate-pulse">

@@ -1304,7 +1304,7 @@ export default function StartScreen({ list, onNew, onReadyMade, onOpen, onDelete
         <span className="lab-app-icon grid h-8 w-8 place-items-center rounded-[9px] text-white">
           <FlaskConical size={17} strokeWidth={2.2} />
         </span>
-        <span className="text-[15px] font-semibold tracking-[-0.01em] text-ink">Examor Lab</span>
+        <span className="text-[15px] font-semibold tracking-[-0.01em] text-ink">Nerdy Lab</span>
         <span className="rounded-full bg-(--lab-orange-soft) px-2.5 py-0.5 text-[12px] font-medium text-(--lab-orange)">{t("Preview page")}</span>
         <span className="flex-1" />
         <label className="flex h-8 w-[260px] items-center gap-2 rounded-lg bg-(--lab-track) px-2.5 transition-shadow focus-within:ring-[3px] focus-within:ring-accent/40">

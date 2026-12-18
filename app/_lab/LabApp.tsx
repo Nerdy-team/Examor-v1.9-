@@ -316,7 +316,7 @@ export default function LabApp() {
   }, []);
 
   useEffect(() => {
-    document.title = exp ? `${exp.name} · Examor Lab` : "Examor Lab";
+    document.title = exp ? `${exp.name} · Nerdy Lab` : "Nerdy Lab";
   }, [exp]);
 
   useEffect(() => {
@@ -661,7 +661,7 @@ export default function LabApp() {
   };
   const openFile = () =>
     void importExperiment().then((r) => {
-      if (r === "invalid") setNotice(t("This file is not an Examor Lab experiment."));
+      if (r === "invalid") setNotice(t("This file is not a Nerdy Lab experiment."));
       else if (r) leaveWith(() => openExp({ ...r, id: uid("x") }));
     });
 
@@ -783,7 +783,7 @@ export default function LabApp() {
 
   const dir = lang === "ar" ? "rtl" : "ltr";
 
-  if (!ready) return <div className="lab grid h-full place-items-center text-sm text-muted">Examor Lab…</div>;
+  if (!ready) return <div className="lab grid h-full place-items-center text-sm text-muted">Nerdy Lab…</div>;
 
   if (!exp || !sim) {
     return (

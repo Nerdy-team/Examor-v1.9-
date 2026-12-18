@@ -7,7 +7,7 @@ import LabClient from "../_lab/LabClient";
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Examor Lab",
+  title: "Nerdy Lab",
   description: "Build a physics experiment, run it, and watch its data",
 };
 

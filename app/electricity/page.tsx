@@ -11,7 +11,7 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "sw
 const arabic = Noto_Sans_Arabic({ subsets: ["arabic"], weight: ["400", "600", "700", "800"], variable: "--font-arabic", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Examor Lab · Electricity",
+  title: "Nerdy Lab · Electricity",
   description: "Build circuits on a 3D bench",
 };
 

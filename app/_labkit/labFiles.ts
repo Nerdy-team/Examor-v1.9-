@@ -43,7 +43,7 @@ export interface FileState<Doc> {
   failed: boolean;
 }
 
-/** One lab's files: `filterName` is what the desktop file dialogs call them ("Examor chemistry lab"); `Doc` is what the lab saves. */
+/** One lab's files: `filterName` is what the desktop file dialogs call them ("Nerdy chemistry lab"); `Doc` is what the lab saves. */
 export function labFiles<Doc>(filterName: string) {
   const FILTER = { name: filterName, extensions: ["json"] };
 

@@ -727,7 +727,7 @@ export async function examToDocx(copies: WordCopy[]): Promise<Uint8Array> {
   const doc = copies[0]?.doc;
   const font = family(doc?.meta.fontFamily) ?? "Segoe UI";
   const file = new Document({
-    creator: "Examor",
+    creator: "Nerdy",
     title: doc?.meta.title ?? "",
     styles: { default: { document: { run: { font: { ascii: font, hAnsi: font, cs: font, eastAsia: font }, size: half(doc?.meta.fontSize ?? 14) } } } },
     sections,

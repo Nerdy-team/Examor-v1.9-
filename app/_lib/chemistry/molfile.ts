@@ -11,7 +11,7 @@ export function drawingToMolfile(graph: MoleculeGraph): string {
   const index = new Map(graph.atoms.map((a, i) => [a.id, i + 1]));
   // (a dative, ionic or hydrogen bond is not a bond of the molecule: the engine does not get it; see engineGraph.ts)
   const bonds = graph.bonds.filter((b) => index.has(b.sourceId) && index.has(b.targetId) && !NON_COVALENT_BONDS.includes(b.type));
-  const out = ["", "  Examor", "", `${pad(graph.atoms.length, 3)}${pad(bonds.length, 3)}  0  0  0  0  0  0  0  0999 V2000`];
+  const out = ["", "  Nerdy", "", `${pad(graph.atoms.length, 3)}${pad(bonds.length, 3)}  0  0  0  0  0  0  0  0999 V2000`];
   for (const a of graph.atoms) {
     out.push(`${((a.x / BOND_LENGTH) * 1.5).toFixed(4).padStart(10)}${((-a.y / BOND_LENGTH) * 1.5).toFixed(4).padStart(10)}${"0.0000".padStart(10)} ${a.element.padEnd(3)} 0  0  0  0  0  0  0  0  0  0  0  0`);
   }

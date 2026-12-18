@@ -153,7 +153,7 @@ export function addVersion(exp: Experiment, label?: string): Promise<boolean> {
 
 // ---- files the teacher keeps where they like ----
 
-const FILTER = { name: "Examor Lab experiment", extensions: ["json"] };
+const FILTER = { name: "Nerdy Lab experiment", extensions: ["json"] };
 
 export const exportExperiment = (exp: Experiment) => saveFile(JSON.stringify(exp, null, 1), `${exp.name.replace(/[\\/:*?"<>|]/g, " ").trim() || "experiment"}.lab.json`, FILTER);
 

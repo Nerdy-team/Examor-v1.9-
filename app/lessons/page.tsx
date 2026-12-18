@@ -12,7 +12,7 @@ const ui = Nunito({ subsets: ["latin"], weight: ["400", "600", "700", "800"], va
 const arabicUi = Cairo({ subsets: ["arabic"], weight: ["600", "700", "800"], variable: "--font-ls-arabic-ui", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Examor Labs · Video lessons",
+  title: "Nerdy Labs · Video lessons",
   description: "Animated lessons with checkpoints",
 };
 

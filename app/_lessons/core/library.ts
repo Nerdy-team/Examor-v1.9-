@@ -17,7 +17,7 @@ export interface Entry {
 }
 
 const store = labStore("lessons", "examorLessons");
-const files = labFiles<never>("Examor lesson");
+const files = labFiles<never>("Nerdy lesson");
 const INDEX = "imported/index.json";
 const fileOf = (id: string) => `imported/${id}.json`;
 

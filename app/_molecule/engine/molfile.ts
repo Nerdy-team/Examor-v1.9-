@@ -79,7 +79,7 @@ const pad = (n: number | string, w: number) => String(n).padStart(w, " ");
 
 export function writeMolfile(g: MolGraph): string {
   const index = new Map(g.atoms.map((a, i) => [a.id, i + 1]));
-  const out = ["", "  Examor", "", `${pad(g.atoms.length, 3)}${pad(g.bonds.length, 3)}  0  0  0  0  0  0  0  0999 V2000`];
+  const out = ["", "  Nerdy", "", `${pad(g.atoms.length, 3)}${pad(g.bonds.length, 3)}  0  0  0  0  0  0  0  0999 V2000`];
   for (const a of g.atoms) {
     out.push(`${(a.x * STD_BOND).toFixed(4).padStart(10)}${(-a.y * STD_BOND).toFixed(4).padStart(10)}${"0.0000".padStart(10)} ${a.element.padEnd(3)} 0  0  0  0  0  0  0  0  0  0  0  0`);
   }

@@ -186,7 +186,7 @@ export function OnboardingModal({ ctx }: { ctx: Ctx }) {
   if (draft.step === "welcome") {
     body = (
       <div className="flex flex-col items-center gap-6 py-4 text-center">
-        <h2 className="text-2xl font-bold text-ink">{t("Welcome to Examor")}</h2>
+        <h2 className="text-2xl font-bold text-ink">{t("Welcome to Nerdy")}</h2>
         <p className="max-w-xl text-sm leading-relaxed text-muted">
           {t("Two quick choices will set up your paper: the margins, then the page structure. You can change everything later.")}
         </p>
@@ -302,7 +302,7 @@ export function OnboardingModal({ ctx }: { ctx: Ctx }) {
               <rect x="9" y="15" width="14" height="2.5" rx="1.25" fill="#fff" />
               <rect x="9" y="21" width="9" height="2.5" rx="1.25" fill="#fff" />
             </svg>
-            <span className="text-lg font-bold text-indigo-700">Examor</span>
+            <span className="text-lg font-bold text-indigo-700">Nerdy</span>
           </div>
           <button
             type="button"

@@ -20,7 +20,7 @@ export default function HomeScreen() {
       <header className="home-bar home-rise" style={rise(0)}>
         <div className="home-brand">
           <Mark />
-          Examor
+          Nerdy
         </div>
       </header>
 

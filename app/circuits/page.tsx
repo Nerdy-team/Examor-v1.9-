@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import CircuitsClient from "../_circuits/CircuitsClient";
 
 export const metadata: Metadata = {
-  title: "Examor Lab · 2D circuits",
+  title: "Nerdy Lab · 2D circuits",
   description: "Draw a circuit diagram, then build it on the 3D bench",
 };
 

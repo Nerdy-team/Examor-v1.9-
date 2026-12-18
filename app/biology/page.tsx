@@ -9,7 +9,7 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "sw
 const arabic = Noto_Sans_Arabic({ subsets: ["arabic"], weight: ["400", "600", "700"], variable: "--font-arabic", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Examor Lab · Biology",
+  title: "Nerdy Lab · Biology",
   description: "Life processes live in 3D, from the cell down to the molecules",
 };
 

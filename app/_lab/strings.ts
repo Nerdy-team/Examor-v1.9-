@@ -532,7 +532,7 @@ const ROWS: [string, string, string][] = [
   ["The picture shows the scene as it is now: the look, the moment and the vectors you chose.", "L'image montre la scène telle qu'elle est : l'aspect, l'instant et les vecteurs choisis.", "تُظهر الصورة المشهد كما هو الآن: المظهر واللحظة والأشعة المختارة."],
   ["The piece could not be saved.", "La pièce n'a pas pu être enregistrée.", "تعذر حفظ القطعة."],
   ["This experiment could not be read.", "Cette expérience n'a pas pu être lue.", "تعذرت قراءة هذه التجربة."],
-  ["This file is not an Examor Lab experiment.", "Ce fichier n'est pas une expérience Examor Lab.", "هذا الملف ليس تجربة Examor Lab."],
+  ["This file is not a Nerdy Lab experiment.", "Ce fichier n'est pas une expérience Nerdy Lab.", "هذا الملف ليس تجربة Nerdy Lab."],
   ["Together", "Ensemble", "معا"],
   ["Undo / redo", "Annuler / rétablir", "تراجع / إعادة"],
   ["Ungroup", "Dégrouper", "فك التجميع"],
