@@ -25,23 +25,99 @@ function heights(a: number, b: number, step: number): number[] {
 
 const glassCache = new Map<string, THREE.BufferGeometry>();
 
+/** a smooth maximum of a and b: never below either, exactly the larger once they are k apart, rounding the corner
+ *  where they cross (by k / 4 at most) */
+const smoothMax = (a: number, b: number, k: number) => {
+  const h = Math.max(k - Math.abs(a - b), 0) / k;
+  return Math.max(a, b) + h * h * k * 0.25;
+};
+
+/** How a piece's glass is shaped beyond its inside (only the look: the inside, its volumes and levels are the profile's).
+ *  An Erlenmeyer flask: its shoulder rounded where the cone meets the neck (the glass's inner face moves out a little
+ *  there, so the liquid, drawn to the sharp profile, stays inside it), its heel rounded, a rolled lip at its brim. */
+interface Finish {
+  /** the glass's inner face at height y, mm (at least the profile's inner radius) */
+  inner: (y: number) => number;
+  /** the radius of the rounded heel, mm (0: a sharp corner) */
+  heel: number;
+  /** the radius of the rolled lip's bead, mm (0: a plain rounded rim) */
+  lip: number;
+}
+
+const finishCache = new Map<string, Finish>();
+
+function finishOf(kind: string): Finish {
+  const hit = finishCache.get(kind);
+  if (hit) return hit;
+  const s = specOf(kind);
+  const { floor, top } = insideOf(kind);
+  const plain = (y: number) => innerR(kind, Math.min(top, Math.max(y, floor)));
+  let f: Finish = { inner: plain, heel: 0, lip: 0 };
+  if (s.family === "erlenmeyer") {
+    // the cone's line (carried on past the shoulder) and the neck, joined by a smooth maximum
+    const shoulder = s.h - (s.shape?.neckH ?? 35);
+    const ya = floor;
+    const yb = shoulder - 10;
+    const ra = plain(ya);
+    const slope = (plain(yb) - ra) / (yb - ya);
+    const neck = plain(top);
+    const round = Math.max(4, neck * 0.4);
+    f = {
+      inner: (y) => (y < floor ? ra : smoothMax(ra + slope * (y - ya), neck, round)),
+      heel: 3,
+      lip: WALL * 1.15,
+    };
+  }
+  finishCache.set(kind, f);
+  return f;
+}
+
+/** the glass's outer radius at a height, mm */
+export function outerR(kind: string, y: number): number {
+  return finishOf(kind).inner(y) + WALL;
+}
+
 /** The glass of a turned piece: its outside up from the bottom, the rim, its inside back down to the floor (closed there,
  *  or open at a tip: a burette, a pipette). mm. */
 export function glassGeometry(kind: string): THREE.BufferGeometry {
   const hit = glassCache.get(kind);
   if (hit) return hit;
   const { floor, top } = insideOf(kind);
+  const f = finishOf(kind);
   const open = floor < 0.05; // a tube open at its tip
   const pts: THREE.Vector2[] = [];
   const step = specOf(kind).h > 250 ? 2 : 1;
+  const arc = (cx: number, cy: number, r: number, from: number, to: number, n: number) => {
+    for (let i = 0; i <= n; i++) {
+      const a = from + ((to - from) * i) / n;
+      pts.push(new THREE.Vector2(cx + r * Math.cos(a), cy + r * Math.sin(a)));
+    }
+  };
   if (!open) pts.push(new THREE.Vector2(0, 0));
-  for (const y of heights(0, top, step)) pts.push(new THREE.Vector2(innerR(kind, Math.max(y, floor)) + WALL, y));
-  // the rim, a little rounded
-  pts.push(new THREE.Vector2(innerR(kind, top) + WALL * 0.5, top + WALL * 0.4));
-  for (const y of heights(floor, top, step).reverse()) pts.push(new THREE.Vector2(Math.max(0.2, innerR(kind, y)), y));
+  // the outside up: from its heel (rounded: a quarter round from the bottom up to the wall)
+  const outTop = f.lip ? top - 2 * f.lip - 0.4 : top;
+  if (f.heel && !open) {
+    const R = outerR(kind, f.heel);
+    arc(R - f.heel, f.heel, f.heel, -Math.PI / 2, 0, 8);
+    for (const y of heights(f.heel, outTop, step).slice(1)) pts.push(new THREE.Vector2(outerR(kind, y), y));
+  } else {
+    for (const y of heights(0, outTop, step)) pts.push(new THREE.Vector2(outerR(kind, y), y));
+  }
+  let inFrom = top;
+  if (f.lip) {
+    // a rolled lip: a bead round the brim, from the outside over the top to the inside
+    const b = f.lip;
+    const cx = outerR(kind, top) - WALL + b;
+    arc(cx + 0.2, top - b, b, -Math.PI / 2, Math.PI, 14);
+    inFrom = top - b;
+  } else {
+    // the rim, a little rounded
+    pts.push(new THREE.Vector2(innerR(kind, top) + WALL * 0.5, top + WALL * 0.4));
+  }
+  for (const y of heights(floor, inFrom, step).reverse()) pts.push(new THREE.Vector2(Math.max(0.2, f.inner(y)), y));
   if (!open) pts.push(new THREE.Vector2(0, floor));
   else pts.push(new THREE.Vector2(innerR(kind, 0) + WALL, 0));
-  const g = new THREE.LatheGeometry(pts, 48);
+  const g = new THREE.LatheGeometry(pts, f.lip ? 64 : 48);
   g.computeVertexNormals();
   glassCache.set(kind, g);
   return g;
@@ -98,8 +174,7 @@ export const arcOf = (kind: string): number => {
 
 /** the graduations' radius at a height, mm: just off the glass */
 export function sleeveRadius(kind: string, y: number): number {
-  const { floor, top } = insideOf(kind);
-  return innerR(kind, Math.min(top, Math.max(y, floor))) + WALL + 0.12;
+  return outerR(kind, y) + 0.12;
 }
 
 /** The front of a piece's outside, just off the glass, for its graduations: an arc facing the viewer (+z), its v along the

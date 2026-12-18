@@ -15,7 +15,8 @@ import { textMaterial } from "../../view3d/inst";
 import { Label } from "../../view3d/Label";
 import { Pick } from "../../view3d/Pick";
 import { STAIN } from "./cellParts";
-import { specimenIn } from "./timing";
+import { MicroscopeDive } from "./microscope";
+import { specimenIn, specimenNamed } from "./timing";
 
 const FIELD = 6.8;
 
@@ -40,6 +41,7 @@ const BODIES: Record<string, () => ReactNode> = {
 export function BeingsScene() {
   return (
     <group>
+      <MicroscopeDive />
       {SPECIMENS.map((s, i) => (
         <Specimen key={s.id} i={i} />
       ))}
@@ -49,7 +51,7 @@ export function BeingsScene() {
 
 function Specimen({ i }: { i: number }) {
   const s = SPECIMENS[i];
-  const named = useAfter(1.4 + i * 1.5);
+  const named = useAfter(specimenNamed(i));
   return (
     <group>
       <Fade k={() => specimenIn(i, clock.get().t)}>

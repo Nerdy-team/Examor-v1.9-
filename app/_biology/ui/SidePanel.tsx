@@ -20,7 +20,8 @@ export const PANEL_ICON = { chart: BarChart3, calc: Calculator, ph: Droplets, be
 export function usePanelHere(p: PanelDef): boolean {
   const level = useView((v) => v.level);
   const time = useAfter(p.from ?? 0);
-  return time && p.levels.includes(level);
+  const over = useAfter(p.until ?? Infinity);
+  return time && !over && p.levels.includes(level);
 }
 
 export function SidePanels({ lesson }: { lesson: Lesson }) {

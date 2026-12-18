@@ -45,3 +45,6 @@ next-env.d.ts
 
 # RDKit.js, copied from node_modules by scripts/copy-rdkit.mjs before dev and build
 /public/rdkit/
+
+# sculta 3D previews (rebuilt by npm run models:sculta)
+/sculta/previews/

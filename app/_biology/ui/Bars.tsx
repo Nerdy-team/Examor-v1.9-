@@ -254,10 +254,17 @@ export function LevelBar({ lesson }: { lesson: Lesson }) {
   const s = STRINGS[lang];
   const level = useView((v) => v.level);
   const path = levelPath(lesson, level);
+  // three levels deep: the first folded to "…" and the middle ones kept short, clear of the phase title; five or more:
+  // only "…" (the top) and the last three are shown
+  const deep = path.length >= 3;
+  const long = path.length >= 5;
   return (
     <nav aria-label={s.levels} className="bio-glass pointer-events-auto flex items-center gap-0.5 rounded-full p-1" data-testid="bio-levels">
       {path.map((l, i) => {
         const last = i === path.length - 1;
+        if (long && i > 0 && i < path.length - 3) return null;
+        const folded = deep && i === 0;
+        const name = tx(l.name, lang);
         return (
           <span key={l.id} className="flex items-center gap-0.5">
             {i > 0 && <ChevronRight size={14} strokeWidth={2.4} className="text-(--b-faint) rtl:rotate-180" />}
@@ -265,11 +272,13 @@ export function LevelBar({ lesson }: { lesson: Lesson }) {
               type="button"
               disabled={last}
               aria-current={last ? "location" : undefined}
+              aria-label={folded ? name : undefined}
+              title={deep && !last ? name : undefined}
               onClick={() => view.pullOut(l.id)}
-              className={`h-7 rounded-full px-3 text-[13px] font-semibold ${last ? "bg-(--b-field) text-(--b-ink)" : "text-(--b-soft) hover:bg-(--b-hover) hover:text-(--b-ink)"}`}
+              className={`h-7 rounded-full text-[13px] font-semibold ${folded ? "px-2.5" : "px-3"} ${last ? "bg-(--b-field) text-(--b-ink)" : "text-(--b-soft) hover:bg-(--b-hover) hover:text-(--b-ink)"}`}
               data-testid={`bio-level-${l.id}`}
             >
-              <span dir="auto">{tx(l.name, lang)}</span>
+              {folded ? "…" : <span dir="auto" className={deep && !last ? "block max-w-[9.5rem] truncate" : undefined}>{name}</span>}
             </button>
           </span>
         );

@@ -14,10 +14,25 @@ import { YEAST_WALL, YeastScene } from "./yeast";
 import { CENTRO_COLOR, SER_COLOR, STAIN, VESICLE_COLOR } from "./cellParts";
 import { CHLORO_COLOR, PlantScene, VACUOLE_COLOR, WALL_COLOR } from "./plant";
 import * as M from "./minis";
+import { BEINGS_CAMERA, MicroscopeMini } from "./microscope";
 import { BeingsScene, SPECIMENS } from "./specimens";
 import { DURATION, PHASES, scopeAt } from "./timing";
 
 const els: ElementDef[] = [
+  // ── the opening ──
+  {
+    id: "microscope",
+    name: { en: "Light microscope", fr: "Microscope optique", ar: "المجهر الضوئي" },
+    size: { en: "Magnifies up to ≈ ×1000", fr: "Grossit jusqu'à ≈ ×1000", ar: "يكبّر حتى ⁦≈ ×1000⁩" },
+    def: {
+      en: "It magnifies a thin specimen on a glass slide, lit from below, through two lenses: the objective and the eyepiece. Magnification = objective × eyepiece (×40 × ×10 = ×400).",
+      fr: "Il grossit une préparation mince posée sur une lame de verre, éclairée par-dessous, grâce à deux lentilles : l'objectif et l'oculaire. Grossissement = objectif × oculaire (×40 × ×10 = ×400).",
+      ar: "يكبّر عينة رقيقة موضوعة على شريحة زجاجية ومضاءة من الأسفل بواسطة عدستين: الشيئية والعينية. التكبير = تكبير الشيئية × تكبير العينية (⁦×40 × ×10 = ×400⁩).",
+    },
+    color: "#ffb04f",
+    Mini: MicroscopeMini,
+  },
+
   // ── the living beings ──
   {
     id: "cheek",
@@ -585,7 +600,7 @@ export const cellUnit: Lesson = {
       name: { en: "Living beings", fr: "Êtres vivants", ar: "الكائنات الحية" },
       // each specimen has its own scale
       unit: 0,
-      camera: { position: [0, 4.5, 76], target: [0, 1.4, 0], min: 12, max: 150 },
+      camera: { ...BEINGS_CAMERA, min: 12, max: 150 },
       anchors: { ...Object.fromEntries(SPECIMENS.map((s) => [{ cheek: "animal", elodea: "plant", bacteria: "bacterium" }[s.id] ?? s.id, s.at])), compare: [0, 0, 0] },
       Scene: BeingsScene,
     },

@@ -8,6 +8,12 @@ import { ramp } from "../../core/math";
 
 export const DURATION = 120;
 
+/** the opening: a light microscope on the bench, then the view dives down its eyepiece (over by T_DIVE) */
+export const T_DIVE = 4;
+/** the microscope's lamp lights, then the dive into the eyepiece's lens (it fills the view in black at its end) */
+export const T_LAMP: [number, number] = [0.3, 0.8];
+export const T_INTO: [number, number] = [1.6, 3.8];
+
 export const PHASES: Phase[] = [
   {
     id: "beings",
@@ -15,6 +21,10 @@ export const PHASES: Phase[] = [
     end: 14,
     name: { en: "Living beings: cells of many shapes", fr: "Les êtres vivants : des cellules de formes variées", ar: "الكائنات الحية: خلايا بأشكال متنوعة" },
     short: { en: "Living beings", fr: "Êtres vivants", ar: "الكائنات الحية" },
+    steps: [
+      { id: "scope", start: 0, end: T_DIVE, name: { en: "Looking through a light microscope", fr: "Observer au microscope optique", ar: "الملاحظة بالمجهر الضوئي" } },
+      { id: "shapes", start: T_DIVE, end: 14, name: { en: "Cells of many shapes", fr: "Des cellules de formes variées", ar: "خلايا بأشكال متنوعة" } },
+    ],
   },
   {
     id: "light",
@@ -73,8 +83,10 @@ export const T_WORK = at("work").start;
 /** the microscope of each moment: light until the electron microscope's phase */
 export const scopeAt = (t: number): Scope => (t < T_ELECTRON ? "light" : "electron");
 
-/** the specimens come in one after the other */
-export const specimenIn = (i: number, t: number) => ramp(t, 0.6 + i * 1.5, 2.2 + i * 1.5);
+/** the specimens come in one after the other, once the view is through the eyepiece */
+export const specimenIn = (i: number, t: number) => ramp(t, T_DIVE + 0.2 + i * 1.5, T_DIVE + 1.8 + i * 1.5);
+/** when each specimen is named */
+export const specimenNamed = (i: number) => T_DIVE + 1 + i * 1.5;
 
 /** the stain spreads (light microscope) */
 export const T_STAIN: [number, number] = [15, 19];

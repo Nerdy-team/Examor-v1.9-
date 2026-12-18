@@ -59,6 +59,20 @@ export function graduationTexture(kind: string): THREE.CanvasTexture | null {
     g.stroke();
     if (m.text && !ring) g.fillText(m.text, x0 + len + across(0.6), y);
   }
+  // an Erlenmeyer flask has its capacity printed between its top mark and its shoulder, centred; the strip is laid out
+  // for the marks' height, so the words are widened back where the cone is narrower
+  if (s.family === "erlenmeyer" && s.capacity) {
+    const shoulder = s.h - (s.shape?.neckH ?? 35);
+    const top = Math.max(...ys);
+    const yText = top + 0.45 * (shoulder - top);
+    g.save();
+    g.translate(W / 2 / (k / pxPerMm), H - yText * pxPerMm);
+    g.scale(sleeveRadius(kind, midY) / sleeveRadius(kind, yText), 1);
+    g.font = font(textMm * Math.min(1.35, s.w / 60) * pxPerMm);
+    g.textAlign = "center";
+    g.fillText(`${s.capacity} mL`, 0, 0);
+    g.restore();
+  }
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;

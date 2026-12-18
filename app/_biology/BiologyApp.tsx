@@ -64,12 +64,27 @@ export default function BiologyApp() {
     view.setScope(lesson.scope.at(clock.get().t), first);
   }, [lesson, phase]);
 
-  // while the lesson plays, the view goes where the new phase (or step, if it names its own level) happens
+  // the view goes where the new phase (or step, if it names its own level) happens: while the lesson plays, and when
+  // the time is moved to another phase (once the timeline is let go of a moment, not through every phase passed).
+  // Not when the lesson has just opened (it opens at the level asked).
   const step = useStep(lesson.phases);
+  const followed = useRef("");
   useEffect(() => {
+    const first = followed.current !== lesson.id;
+    followed.current = lesson.id;
     const to = (step && lesson.phaseLevel?.[step.id]) || lesson.phaseLevel?.[phase.id];
-    if (!to || !lesson.levels[to] || !clock.get().playing || view.get().bench) return;
-    if (view.get().level !== to) view.dive(to, [0, 0, 0]);
+    if (first || !to || !lesson.levels[to]) return;
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    const go = () => {
+      const v = view.get();
+      if (v.bench || v.level === to) return;
+      // a dive still on its way (a heavy level coming in): this one after it
+      if (v.moving) wait = setTimeout(go, 150);
+      else view.dive(to, [0, 0, 0]);
+    };
+    if (clock.get().playing) go();
+    else wait = setTimeout(go, 250);
+    return () => clearTimeout(wait);
   }, [lesson, phase, step]);
 
   // keys: space plays or pauses, the arrows move in time, Escape closes the window

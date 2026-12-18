@@ -14,7 +14,8 @@
     "gen:isomers": "tsx scripts/gen-isomers.mts",
     "tauri": "tauri",
     "keymaker": "node scripts/licence/keymaker.mjs",
-    "check:diorama": "tsx scripts/check-diorama-perf.mts"
+    "check:diorama": "tsx scripts/check-diorama-perf.mts",
+    "models:sculta": "node sculta/build.mjs"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",
@@ -55,6 +56,7 @@
     "esbuild": "^0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "sculta-3d": "github:wrong-nebula/sculta#00e82449f6bc806a746f0d839e329c84250fed1c",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "^5",

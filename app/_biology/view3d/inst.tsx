@@ -83,6 +83,7 @@ export function Instances({
   roughness = 0.45,
   emissive = 0.12,
   opacity = 1,
+  tinted = false,
 }: {
   kind: "ball" | "stick" | "box";
   max: number;
@@ -90,6 +91,8 @@ export function Instances({
   roughness?: number;
   emissive?: number;
   opacity?: number;
+  /** the glow in each instance's own colour (not white, which pales the colours) */
+  tinted?: boolean;
 }) {
   const mat = useMemo(() => {
     const m = new THREE.MeshStandardMaterial({
@@ -102,8 +105,17 @@ export function Instances({
     });
     // lit by scaling its colour when selected (see Pick's highlight)
     m.userData.instanced = true;
+    if (tinted) {
+      m.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          "#include <emissivemap_fragment>",
+          ["#include <emissivemap_fragment>", "#ifdef USE_COLOR", "totalEmissiveRadiance *= vColor.rgb;", "#endif"].join("\n"),
+        );
+      };
+      m.customProgramCacheKey = () => "tinted";
+    }
     return m;
-  }, [roughness, emissive, opacity]);
+  }, [roughness, emissive, opacity, tinted]);
   return (
     <instancedMesh
       ref={(m) => {
@@ -125,8 +137,8 @@ export function Instances({
 const texts = new Map<string, THREE.SpriteMaterial>();
 
 /** a sprite material with a short text (a base's letter, 5′…), white with a dark edge so it reads over anything */
-export function textMaterial(text: string, color = "#ffffff", size = 64): THREE.SpriteMaterial {
-  const key = `${text}|${color}|${size}`;
+export function textMaterial(text: string, color = "#ffffff", size = 64, stroke = true): THREE.SpriteMaterial {
+  const key = `${text}|${color}|${size}|${stroke ? 1 : 0}`;
   const hit = texts.get(key);
   if (hit) return hit;
   const cv = document.createElement("canvas");
@@ -139,10 +151,12 @@ export function textMaterial(text: string, color = "#ffffff", size = 64): THREE.
   g.font = font;
   g.textAlign = "center";
   g.textBaseline = "middle";
+  // a word with Arabic in it reads right to left (else a Latin word at its end lands on the wrong side)
+  g.direction = /[؀-ۿ]/.test(text) ? "rtl" : "ltr";
   g.lineJoin = "round";
   g.lineWidth = size * 0.16;
   g.strokeStyle = "rgba(0,0,0,0.85)";
-  g.strokeText(text, cv.width / 2, cv.height / 2);
+  if (stroke) g.strokeText(text, cv.width / 2, cv.height / 2);
   g.fillStyle = color;
   g.fillText(text, cv.width / 2, cv.height / 2);
   const tex = new THREE.CanvasTexture(cv);
@@ -150,6 +164,8 @@ export function textMaterial(text: string, color = "#ffffff", size = 64): THREE.
   tex.anisotropy = 4;
   const m = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false });
   m.userData.aspect = cv.width / cv.height;
+  // printed on something (no outline): pictures for exams keep it with the thing, not inked apart
+  m.userData.printed = !stroke;
   texts.set(key, m);
   return m;
 }
@@ -160,10 +176,11 @@ export class Texts {
   sprites: (THREE.Sprite | null)[] = [];
   /** moved toward the camera a little so it sits in front of the thing it names */
   toward = new THREE.Vector3();
-  put(text: string, p: P3, h: number, color = "#ffffff", lift = 0.6) {
+  /** `stroke`: a dark outline (off for words printed on something light) */
+  put(text: string, p: P3, h: number, color = "#ffffff", lift = 0.6, stroke = true) {
     const s = this.sprites[this.n];
     if (!s) return;
-    const m = textMaterial(text, color);
+    const m = textMaterial(text, color, 64, stroke);
     if (s.material !== m) s.material = m;
     at(p, s.position).addScaledVector(this.toward, lift);
     s.scale.set(h * (m.userData.aspect as number), h, 1);
@@ -191,7 +208,7 @@ export function TextPool({ max, pool }: { max: number; pool: Texts }) {
 }
 
 /** a label that follows something moving */
-export function MovingLabel({ id, visible = true, where }: { id: string; visible?: boolean; where: (t: number, out: THREE.Vector3) => THREE.Vector3 }) {
+export function MovingLabel({ id, visible = true, unscaled = false, side, where }: { id: string; visible?: boolean; unscaled?: boolean; side?: "above" | "below" | "left" | "right"; where: (t: number, out: THREE.Vector3) => THREE.Vector3 }) {
   const ref = useRef<THREE.Group>(null);
   const v = useMemo(() => new THREE.Vector3(), []);
   useFrame(() => {
@@ -199,7 +216,7 @@ export function MovingLabel({ id, visible = true, where }: { id: string; visible
   });
   return (
     <group ref={ref}>
-      <Label id={id} at={[0, 0, 0]} visible={visible} />
+      <Label id={id} at={[0, 0, 0]} visible={visible} unscaled={unscaled} side={side} />
     </group>
   );
 }

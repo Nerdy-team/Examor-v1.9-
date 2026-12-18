@@ -1,0 +1,85 @@
+# School compound light microscope, toy/clay style of the Biology Lab (Hill desk lamp colours).
+# Z-up, metres (about 0.32 m tall). The student sits at +Y (arm side); the optical axis is x=0, y=ay.
+# Parts: base, lamp, arm, stage, clips, condenser, knobs, head, eyepiece, nosepiece, objectives,
+#        band_4x, band_10x, band_40x, slide, specimen, lens.
+# The eyepiece points up and toward +Y at 45 deg; its black lens (part `lens`) sits 4 mm down in the eyecup, its top
+# face centred at (0, 0.0582, 0.3032): app/_biology/lessons/cells/microscope.tsx dives into it (keep both in step).
+# Metalness stays low: the Biology Lab has no environment map, so very metallic parts render black.
+
+ay = -0.03
+stz = 0.116
+nz = 0.198
+ncy = ay + 0.013
+
+base = box(0.14, 0.20, 0.03, z0=0)
+  | bevel(vertical, 0.022, segs=5)
+  | bevel(top_rim, 0.008, segs=3)
+  | mat("slate", color=(0.435, 0.506, 0.565), roughness=0.55)
+
+lamp = cyl(0.019, 0.016, segs=40, at=(0, ay, 0.037))
+  | bevel(top_rim, 0.004, segs=2)
+  | mat("lamp_glow", color=(1.0, 0.957, 0.839), roughness=0.3, emissive=(1.0, 0.85, 0.55), emissive_strength=1.5)
+
+_ring = pipe(0.075, 0.045, 0.035) | rot(0, 90, 0) | move(0, 0.02, 0.17)
+_front = box(0.1, 0.2, 0.3, at=(0, -0.08, 0.17))
+_pillar = box(0.035, 0.045, 0.11, at=(0, 0.06, 0.085))
+arm = _ring | cut(_front) | add(_pillar)
+  | mat("arm_grey", color=(0.655, 0.706, 0.741), roughness=0.55)
+
+stage = box(0.12, 0.115, 0.009, at=(0, ay + 0.0025, stz + 0.0045))
+  | bevel(vertical, 0.01, segs=3)
+  | cut(cyl(0.008, 0.05, at=(0, ay, stz)))
+  | mat("dark", color=(0.247, 0.302, 0.353), roughness=0.5)
+
+clips = box(0.007, 0.034, 0.002, at=[(-0.032, ay - 0.004, stz + 0.0103), (0.032, ay - 0.004, stz + 0.0103)])
+  | add(cyl(0.004, 0.006, at=[(-0.032, ay + 0.016, stz + 0.011), (0.032, ay + 0.016, stz + 0.011)]))
+  | mat("steel", color=(0.84, 0.86, 0.88), metallic=0.3, roughness=0.35)
+
+condenser = cyl(0.016, 0.026, segs=40, at=(0, ay, stz - 0.012))
+  | add(cone(0.011, 0.016, 0.006) | move(0, ay, stz - 0.028))
+  | mat("dark", color=(0.247, 0.302, 0.353), roughness=0.5)
+
+_coarse = cyl(0.023, 0.012, segs=28, axis=x) | bevel(sharp, 0.002)
+_fine = cyl(0.013, 0.010, segs=24, axis=x) | bevel(sharp, 0.002)
+_axle = cyl(0.005, 0.1, axis=x)
+knobs = _axle | move(0, 0.055, 0.12)
+  | add(_coarse, at=[(-0.0265, 0.055, 0.12), (0.0265, 0.055, 0.12)])
+  | add(_fine, at=[(-0.0365, 0.055, 0.12), (0.0365, 0.055, 0.12)])
+  | mat("dark", color=(0.247, 0.302, 0.353), roughness=0.5)
+
+head = box(0.046, 0.095, 0.046, at=(0, -0.012, 0.232))
+  | rot(0, 90, 0)
+  | bevel(vertical, 0.013, segs=4)
+  | rot(0, -90, 0)
+  | mat("arm_grey", color=(0.655, 0.706, 0.741), roughness=0.55)
+
+_tube = cyl(0.0115, 0.075, segs=32) | rot(-45, 0, 0) | move(0, 0.0265, 0.2715)
+_cup = cyl(0.0145, 0.016, segs=32) | bevel(top_rim, 0.003, segs=2) | cut(cyl(0.0095, 0.01, z0=0.004))
+  | rot(-45, 0, 0) | move(0, 0.055, 0.30)
+eyepiece = _tube | add(_cup)
+  | mat("dark", color=(0.247, 0.302, 0.353), roughness=0.5)
+lens = cyl(0.0096, 0.001, segs=32, z0=0.0035) | rot(-45, 0, 0) | move(0, 0.055, 0.30)
+  | mat("lens", color=(0.02, 0.02, 0.03), roughness=0.15)
+
+nosepiece = cone(0.019, 0.025, 0.013) | move(0, ncy, nz + 0.0065)
+  | bevel(sharp, 0.002)
+  | mat("dark", color=(0.247, 0.302, 0.353), roughness=0.5)
+
+# active objective on the optical axis (10x), the others round the turret
+_o4 = cyl(0.0075, 0.026, segs=28, z0=nz - 0.026, at=(-0.01126, ncy + 0.0065, 0))
+_o10 = cyl(0.0075, 0.033, segs=28, z0=nz - 0.033, at=(0, ay, 0))
+_o40 = cyl(0.0068, 0.040, segs=28, z0=nz - 0.040, at=(0.01126, ncy + 0.0065, 0))
+objectives = _o4 | add(_o10) | add(_o40)
+  | mat("silver", color=(0.86, 0.88, 0.9), metallic=0.3, roughness=0.3)
+
+band_4x = cyl(0.0081, 0.004, segs=28, z0=nz - 0.018, at=(-0.01126, ncy + 0.0065, 0))
+  | mat("red", color=(0.85, 0.2, 0.18), roughness=0.45)
+band_10x = cyl(0.0081, 0.004, segs=28, z0=nz - 0.022, at=(0, ay, 0))
+  | mat("yellow", color=(0.96, 0.78, 0.2), roughness=0.45)
+band_40x = cyl(0.0074, 0.004, segs=28, z0=nz - 0.026, at=(0.01126, ncy + 0.0065, 0))
+  | mat("blue", color=(0.2, 0.45, 0.85), roughness=0.45)
+
+slide = box(0.075, 0.026, 0.0012, z0=stz + 0.009, at=(0, ay, 0))
+  | mat("slide_glass", color=(0.9, 0.96, 1.0), roughness=0.05, transmission=0.9, ior=1.5, alpha=0.4)
+specimen = cyl(0.006, 0.0004, segs=32, z0=stz + 0.0102, at=(0, ay, 0))
+  | mat("stain", color=(0.78, 0.35, 0.6), roughness=0.6)

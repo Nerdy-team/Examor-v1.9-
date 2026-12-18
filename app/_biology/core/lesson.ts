@@ -94,6 +94,8 @@ export interface Lesson {
     levels: string[];
     Panel: ComponentType;
     from?: number;
+    /** shown only before this moment (another window takes its place) */
+    until?: number;
     /** its table for an exam (filled, or blank for the students), if it has one */
     table?: (lang: "en" | "fr" | "ar", blank: boolean) => { id: string; name: string; cells: string[][] };
   }[];

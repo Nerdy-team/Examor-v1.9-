@@ -37,7 +37,7 @@ function wordsIn(scene: THREE.Scene): THREE.Sprite[] {
   const out: THREE.Sprite[] = [];
   scene.traverse((o) => {
     const s = o as THREE.Sprite;
-    if (s.isSprite && s.visible && (s.material as THREE.SpriteMaterial)?.userData?.aspect !== undefined && seen(s)) out.push(s);
+    if (s.isSprite && s.visible && (s.material as THREE.SpriteMaterial)?.userData?.aspect !== undefined && !(s.material as THREE.SpriteMaterial).userData.printed && seen(s)) out.push(s);
   });
   return out;
 }

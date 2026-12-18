@@ -1,7 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { phaseAt } from "../core/clock";
 import { blobOutline, ellipsoidOutline } from "../view3d/cut";
-import { DURATION, LIT_ORDER, litAt, NAMED, PHASES, scopeAt, SHOWN, shownAt, T_COMPART, T_ELECTRON, T_LIGHT, WORK } from "../lessons/cells/timing";
+import * as THREE from "three";
+import { LENS, LENS_END, poseAt } from "../lessons/cells/microscopePose";
+import { SPECIMENS } from "../lessons/cells/specimens";
+import {
+  DURATION,
+  LIT_ORDER,
+  litAt,
+  NAMED,
+  PHASES,
+  scopeAt,
+  SHOWN,
+  shownAt,
+  specimenIn,
+  specimenNamed,
+  T_COMPART,
+  T_DIVE,
+  T_ELECTRON,
+  T_INTO,
+  T_LIGHT,
+  WORK,
+} from "../lessons/cells/timing";
 
 describe("the cell, structural unit: timeline", () => {
   it("phases follow one another to the end, named in the three languages", () => {
@@ -111,5 +131,43 @@ describe("the cell, structural unit: comparison", async () => {
       }
     // the common plan: every cell has every part of it
     for (const r of c.groups[0].rows) expect(r.has.every((h) => h === true)).toBe(true);
+  });
+});
+
+describe("the opening: through the microscope", () => {
+  it("the specimens come in once the view is through the eyepiece, all named before the light phase", () => {
+    expect(T_INTO[1]).toBeLessThan(T_DIVE);
+    SPECIMENS.forEach((_, i) => {
+      expect(specimenIn(i, T_DIVE)).toBe(0);
+      expect(specimenIn(i, T_LIGHT - 0.3)).toBe(1);
+      expect(specimenNamed(i)).toBeLessThan(T_LIGHT);
+    });
+  });
+
+  it("the dive ends with the lens centred before the eye, its black filling the view, the eyepiece looking at it", () => {
+    const m = new THREE.Matrix4();
+    poseAt(T_INTO[1], m);
+    const lens = LENS.clone().applyMatrix4(m);
+    expect(lens.x).toBeCloseTo(0, 6);
+    expect(lens.y).toBeCloseTo(0, 6);
+    expect(lens.z).toBeCloseTo(-LENS_END, 6);
+    // the eyepiece's way out (up and toward the arm, in the model) turned to face the camera (+z)
+    const out = new THREE.Vector3(0, 1, -1).normalize().transformDirection(m);
+    expect(out.z).toBeCloseTo(1, 6);
+    // the lens (radius 9.6 mm) covers a wide screen's corners at that distance (field of view 35°, 2.2 : 1)
+    const scale = new THREE.Vector3().setFromMatrixScale(m).x;
+    const half = LENS_END * Math.tan((17.5 * Math.PI) / 180);
+    expect(0.0096 * scale).toBeGreaterThan(Math.hypot(half, half * 2.2));
+  });
+
+  it("stands still on the bench, then comes nearer all through the dive", () => {
+    const m = new THREE.Matrix4();
+    let last = Infinity;
+    for (let t = T_INTO[0]; t <= T_INTO[1] + 1e-9; t += 0.1) {
+      poseAt(t, m);
+      const d = LENS.clone().applyMatrix4(m).length();
+      expect(d).toBeLessThan(last + 1e-9);
+      last = d;
+    }
   });
 });
