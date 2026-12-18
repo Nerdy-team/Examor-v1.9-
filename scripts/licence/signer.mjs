@@ -206,7 +206,8 @@ export function inspectKey(text) {
 
 /** a request to the activation server, signed with the private key: { req, sig } (the server checks it with the public key) */
 export function adminRequest(privateKey, body) {
-  const req = JSON.stringify({ ...body, ts: Date.now() });
+  // (n: two requests made in the same millisecond still differ, the server takes each signed request once)
+  const req = JSON.stringify({ ...body, ts: Date.now(), n: randomBytes(8).toString("hex") });
   return { req, sig: sign(null, Buffer.from(ADMIN_CONTEXT + req, "utf8"), privateKey).toString("base64url") };
 }
 

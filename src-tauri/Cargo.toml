@@ -34,3 +34,5 @@ base64 = "0.22"
 webview2-com = "0.39"
 windows-core = "0.62"
 winreg = "0.55"
+# the licence: the computer's firmware id (SMBIOS), part of its code (src/licence.rs)
+windows-sys = { version = "0.61", features = ["Win32_System_SystemInformation"] }

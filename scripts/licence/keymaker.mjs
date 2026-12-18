@@ -27,6 +27,8 @@ const IDLE_LOCK = 15 * 60_000; // forget the unlocked key after this long withou
 // The window pings every 10 s (a minimized window may be slowed to once a minute) and says "bye" when it closes; no ping
 // for this long = it was closed.
 const GONE = 150_000;
+/** a mark shown on the page (the practice setup says "TEST KEYS") */
+const LABEL = String(process.env.NERDY_KEYMAKER_LABEL ?? "").slice(0, 40);
 
 let privateKey = null;
 let lastUse = 0;
@@ -48,7 +50,7 @@ function settings() {
 
 function state() {
   if (privateKey && Date.now() - lastUse > IDLE_LOCK) lock();
-  return { keyFile: keyFileState(), unlocked: !!privateKey, folder: LICENCES, sales: SALES, minPassword: MIN_PASSWORD, maxName: MAX_NAME, info: INFO, server: settings().server };
+  return { keyFile: keyFileState(), unlocked: !!privateKey, folder: LICENCES, sales: SALES, minPassword: MIN_PASSWORD, maxName: MAX_NAME, info: INFO, server: settings().server, label: LABEL };
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

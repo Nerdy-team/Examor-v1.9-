@@ -27,7 +27,9 @@ In a terminal, in this folder (`licence-server`):
 7. Open that address in a browser: it should show `{"ok":true,"service":"nerdy-licence"}`.
 8. Give the address to:
    - **the app**: set it as `LICENCE_SERVER` in `app/_licence/licence.ts`, or build with
-     `NEXT_PUBLIC_LICENCE_SERVER=<address>`. Every copy sold must be built with the right address.
+     `NEXT_PUBLIC_LICENCE_SERVER=<address>`. Every copy sold must be built with the right address. A `*.workers.dev`
+     address is already allowed by the app window's security policy; an address on your own domain must also be added
+     to `connect-src` in `src-tauri/tauri.conf.json`, or the app cannot reach it.
    - **the key maker**: the **Server** button at the top, on every team member's computer.
 
 ## Later
@@ -36,7 +38,10 @@ In a terminal, in this folder (`licence-server`):
   only adds what is missing.
 
 - New code (after a change in `src/worker.js`): `npm run deploy`.
-- Look at the data: Cloudflare dashboard → Storage & Databases → D1 → nerdy-licence (tables `keys`, `events`, `sales`).
+- Look at the data: Cloudflare dashboard → Storage & Databases → D1 → nerdy-licence (tables `keys`, `events`, `sales`;
+  `admin_used` only keeps the key maker's requests of the last 15 minutes, so a copied one cannot be sent again).
+- Too many requests: each address may send 60 a minute to each path (`[[ratelimits]]` in `wrangler.toml`); past that
+  the server answers `busy` and the app simply tries again later.
 - Try it on this computer without going online: `npx wrangler dev --var PROOF_KEY:<the line>` (local database:
   `npm run schema:local` first).
 
@@ -44,5 +49,7 @@ In a terminal, in this folder (`licence-server`):
 
 - `MASTER_PUBLIC` in `wrangler.toml` must stay the seller's public key, the same as `PUBLIC_KEY` in
   `src-tauri/src/licence.rs`.
+- Who may take a licence away: the server signs its refusals (freed, moved, blocked) with `PROOF_KEY` for the nonce the
+  app sent; the app removes nothing on an unsigned answer.
 - `PROOF_KEY` must stay the key whose public half is `SERVER_PUBLIC` in `licence.rs`. A different one would make every
   activated copy fail its next check.

@@ -14,6 +14,8 @@
     "gen:isomers": "tsx scripts/gen-isomers.mts",
     "tauri": "tauri",
     "keymaker": "node scripts/licence/keymaker.mjs",
+    "licence:sandbox": "node scripts/licence/sandbox.mjs",
+    "test:licence": "node scripts/licence/test/run.mjs",
     "check:diorama": "tsx scripts/check-diorama-perf.mts",
     "models:sculta": "node sculta/build.mjs"
   },
@@ -56,6 +58,7 @@
     "esbuild": "^0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "playwright-core": "^1.58.2",
     "sculta-3d": "github:wrong-nebula/sculta#00e82449f6bc806a746f0d839e329c84250fed1c",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",

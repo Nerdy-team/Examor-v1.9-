@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activationErrorOf, askServer, formatDay, graceLeft, isLabRoute, modeOf, noticeOf, type LicenceStatus } from "../licence";
+import { activationErrorOf, askServer, formatDay, graceLeft, isLabRoute, modeOf, newNonce, noticeOf, type LicenceStatus } from "../licence";
 import { LICENCE_STRINGS } from "../strings";
 
 const status = (state: LicenceStatus["state"], daysLeft: number | null = null, offlineLeft: number | null = 25): LicenceStatus => ({
@@ -33,6 +33,18 @@ describe("licence modes", () => {
   });
   it("is read-only when not checked online for too long", () => {
     expect(modeOf(status("check-needed", 100, -1), true)).toBe("read-only");
+  });
+  it("is read-only while the computer's clock is set back, and says so", () => {
+    expect(modeOf(status("clock", 100), true)).toBe("read-only");
+    expect(noticeOf(status("clock", 100))).toBe("clock");
+  });
+});
+
+describe("the checks' nonce", () => {
+  it("is 32 hex digits, new each time", () => {
+    const a = newNonce();
+    expect(a).toMatch(/^[0-9a-f]{32}$/);
+    expect(newNonce()).not.toBe(a);
   });
 });
 

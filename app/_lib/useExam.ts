@@ -159,11 +159,12 @@ export function useExam(initial: ExamDoc, t?: T) {
   // Apply a change to the document shown (`whole`: to the whole file, e.g. a new exam). Edits with the same `key` within 1s become ONE undo step
   // (typing). `silent` changes never create an undo step (e.g. equation re-render). A change that changes nothing starts no step: the next one
   // with its key is a step of its own, not a part of the step before (an eraser that first touches nothing, then cuts a stroke).
-  const commit = useCallback((update: (d: ExamDoc) => ExamDoc, opts: { key?: string; silent?: boolean; whole?: boolean; fresh?: boolean } = {}) => {
-    // An expired licence makes the exam read-only: every change comes through here and is dropped (opening an exam, a
-    // whole-file step, still works, so exams can be opened, printed and exported; so do `silent` steps, which only redraw
-    // what is there, like an equation's picture). The licence notice shows itself.
-    if (!opts.whole && !opts.silent && !canEdit()) return;
+  const commit = useCallback((update: (d: ExamDoc) => ExamDoc, opts: { key?: string; silent?: boolean; whole?: boolean; fresh?: boolean; open?: boolean } = {}) => {
+    // An expired licence makes the exam read-only: every change comes through here and is dropped, whole-file ones too
+    // (a new exam, a correction sheet, the full mark). Only `open` (an exam opened as it is: a file, My exams, a version)
+    // and `silent` steps (they only redraw what is there, like an equation's picture) still go, so exams can be opened,
+    // printed and exported. The licence notice shows itself.
+    if (!opts.open && !opts.silent && !canEdit()) return;
     const now = Date.now();
     const shown: Part = opts.whole ? "exam" : partRef.current;
     setHist((h) => {
@@ -188,7 +189,7 @@ export function useExam(initial: ExamDoc, t?: T) {
   // Undo and redo take you to the part they change (the exam or its correction sheet), as a spreadsheet goes to the sheet that changed.
   const undo = useCallback(() => {
     const h = histRef.current;
-    if (!h.past.length) return;
+    if (!h.past.length || !canEdit()) return; // (read-only: undo changes the exam too)
     const target = h.past[h.past.length - 1];
     const to = partChanged(h.present, target);
     if (to) setPart(to === "sheet" && !target.correction ? "exam" : to); // (undoing the making of the sheet leaves nothing to show of it)
@@ -196,7 +197,7 @@ export function useExam(initial: ExamDoc, t?: T) {
   }, [setPart]);
   const redo = useCallback(() => {
     const h = histRef.current;
-    if (!h.future.length) return;
+    if (!h.future.length || !canEdit()) return;
     const to = partChanged(h.present, h.future[0]);
     if (to) setPart(to === "sheet" && !h.future[0].correction ? "exam" : to);
     setHist((cur) => (cur.future.length ? { past: [...cur.past, cur.present], present: cur.future[0], future: cur.future.slice(1) } : cur));
@@ -705,16 +706,20 @@ export function useExam(initial: ExamDoc, t?: T) {
 
   // Replace the exam (new template or opened file). Undo can bring the old one back, except with `fresh` (another exam of My exams: undo stays in it).
   // `quiet`: not a change for My exams (an exam opened from it, a new one nobody has touched yet).
+  // `open`: an exam opened as it is (a file, My exams, a version), allowed while the licence is read-only; a new exam or a
+  // new layout is not. Returns false when it was refused.
   const replaceDoc = useCallback(
-    (incoming: ExamDoc, opts: { quiet?: boolean; fresh?: boolean } = {}) => {
+    (incoming: ExamDoc, opts: { quiet?: boolean; fresh?: boolean; open?: boolean } = {}) => {
+      if (!opts.open && !canEdit()) return false;
       const next = prepare(incoming);
       quietNext.current = !!opts.quiet;
-      commit(() => next, { whole: true, fresh: opts.fresh });
+      commit(() => next, { whole: true, fresh: opts.fresh, open: opts.open });
       setPart("exam");
       setSelectedId(null);
       setActivePage(0);
       // Equations from older files may need their drawing.
       next.blocks.forEach((b) => b.type === "equation" && !b.svg && refreshEquation(b));
+      return true;
     },
     [commit, refreshEquation, setSelectedId, setPart],
   );

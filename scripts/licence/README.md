@@ -40,8 +40,43 @@ A `licences` folder somewhere else also works: set `NERDY_LICENCES=<folder>`. Th
 
 Never make a new private key or server key: every key already sold, and every copy of Nerdy already installed, depends on them.
 
+## Trying it out: the practice setup (test keys)
+
+Double-click `scripts\licence\Licence practice (test keys).cmd`, or run `npm run licence:sandbox`. It starts, on this computer only:
+
+- the key maker, marked **TEST KEYS** (password `test password`);
+- a local activation server (`http://127.0.0.1:8790`);
+- the desktop app, on its activation screen. It is a development build, so the first start takes a few minutes.
+
+Make a key, copy it, paste it in the app. Then type commands in the terminal window:
+
+| Command | What it does |
+| --- | --- |
+| `off` / `on` | stops / starts the server, to see what happens without internet |
+| `app B` | opens the app as a pretend second computer "B", with its own licence (try the same key there: refused; free it in the key maker: B can take it) |
+| `app` | opens the app again as this computer |
+| `keymaker` | opens the key maker window again |
+| `quit` | stops everything |
+
+Everything is test-only: throwaway keys in `..\licences-test` (outside the repository), a local database, an app with its own data folder (`com.examor.licencetest`). Test keys work only in a development build started this way, never in a real copy. `npm run licence:sandbox -- --reset` starts again from nothing; `-- --no-app` starts only the key maker and the server.
+
+To see the end-of-licence screens: in the key maker, set **From** to an earlier date and **Until** to a past date (a few days ago: grace days; more than 14 days ago: the key is refused as ended).
+
+## Automatic tests
+
+```
+npm run test:licence                    # app licence code, server, key maker, two team computers (about 1.5 minutes)
+npm run test:licence -- --desktop       # + the real desktop app with two pretend computers (Windows; builds the app)
+npm run test:licence -- --only server,team
+npm run test:licence -- --shots shots   # screenshots of the key maker, the team list and the app
+```
+
+Every test makes its own throwaway keys, licences folder and server database, and removes them afterwards. They use the Edge already on Windows (no browser download). The tests are in `scripts/licence/test/`: `server.e2e.mjs`, `keymaker.e2e.mjs`, `team.e2e.mjs`, `desktop.e2e.mjs`, sharing `common.mjs`. Stop `npm run dev` (or the practice setup) in this folder before the desktop test: Next runs one dev server per folder.
+
 ## Developers
 
 `npm run tauri dev` runs without a licence, so a developer's computer never takes a teacher's key. To test the licence screens in development, start with `NEXT_PUBLIC_LICENCE_IN_DEV=1`, or set `localStorage["nerdy.licence.enforce"] = "1"` (`app/_licence/licence.ts`). A production build always needs a key.
+
+In a development build only, `NERDY_TEST_MASTER` / `NERDY_TEST_SERVER` (64 hex digits) replace the two public keys and `NERDY_TEST_MACHINE` pretends to be another computer (`src-tauri/src/licence.rs`); the practice setup and the desktop test set them. A release build has none of this.
 
 The activation server is in `licence-server/` (see its README).

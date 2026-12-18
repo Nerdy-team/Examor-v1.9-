@@ -9,9 +9,11 @@ import { isTauri } from "@/app/_lib/isTauri";
 //
 // Online: activating a key sends it with this computer's code to the server, which ties the key to this computer and
 // answers with a proof (kept by the desktop side). The app checks again quietly whenever it is online (at start, when the
-// connection comes back, every few hours); a proof older than offlineDays makes the app read-only until it can check.
+// connection comes back, every few hours); a proof older than offlineDays makes the app read-only until it can check, and
+// so does a clock set back behind a day the app has already seen ("clock"). The server takes the licence away (freed,
+// moved, blocked) only with a refusal it signed for the nonce sent with that check: the desktop side checks it.
 
-export type LicenceState = "none" | "invalid" | "other-machine" | "active" | "grace" | "expired" | "check-needed";
+export type LicenceState = "none" | "invalid" | "other-machine" | "active" | "grace" | "expired" | "check-needed" | "clock";
 
 export type LicenceStatus = {
   state: LicenceState;
@@ -41,7 +43,9 @@ export type ActivationError = "format" | "signature" | "expired" | "other-machin
 type Prepared = { error: "format" | "signature" | "expired" | null; machine: string };
 type Activation = { ok: boolean; error: string | null; status: LicenceStatus };
 
-/** The activation server. NEXT_PUBLIC_LICENCE_SERVER at build time chooses another one (licence-server/README.md). */
+/** The activation server. NEXT_PUBLIC_LICENCE_SERVER at build time chooses another one (licence-server/README.md). The
+ *  window's content security policy must allow its address: connect-src in src-tauri/tauri.conf.json (it allows
+ *  https://*.workers.dev; a server on your own domain must be added there). */
 export const LICENCE_SERVER = (process.env.NEXT_PUBLIC_LICENCE_SERVER || "https://nerdy-licence.workers.dev").replace(/\/+$/, "");
 
 /** what the app may do: "open" (no licence needed: not the desktop app), "checking", "locked" (activation screen),
@@ -58,6 +62,7 @@ export function modeOf(status: LicenceStatus | null, desktop: boolean): LicenceM
       return "full";
     case "expired":
     case "check-needed":
+    case "clock":
       return "read-only";
     default:
       return "locked";
@@ -69,12 +74,13 @@ export const REMIND_DAYS = 14;
 /** "connect soon" shows when this few days are left without a check */
 export const CHECK_REMIND_DAYS = 7;
 
-export type NoticeKind = "remind" | "grace" | "read-only" | "check" | "check-soon";
+export type NoticeKind = "remind" | "grace" | "read-only" | "check" | "check-soon" | "clock";
 
 /** the floating notice, the most pressing first */
 export function noticeOf(status: LicenceStatus | null): NoticeKind | null {
   if (!status || status.daysLeft === null) return null;
   if (status.state === "expired") return "read-only";
+  if (status.state === "clock") return "clock";
   if (status.state === "check-needed") return "check";
   if (status.state === "grace") return "grace";
   if (status.state === "active" && status.daysLeft < REMIND_DAYS) return "remind";
@@ -96,10 +102,17 @@ const LAB_ROUTES = ["/lab", "/chemistry", "/electricity", "/biology", "/lessons"
 export const isLabRoute = (path: string) => LAB_ROUTES.some((r) => path === r || path.startsWith(r + "/"));
 
 /** the server's answer for an activation or a check */
-type ServerAnswer = { ok: true; proof: string } | { ok: false; error: string };
+type ServerAnswer = { ok: true; proof: string } | { ok: false; error: string; refusal?: string };
+
+/** 16 random bytes as 32 hex digits: sent with a check, the server signs its refusal with it */
+export function newNonce(): string {
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+}
 
 /** asks the server; "offline" when it cannot be reached (no internet, timeout) */
-export async function askServer(body: { key: string; machine: string; check?: boolean }, fetcher: typeof fetch = fetch): Promise<ServerAnswer | "offline"> {
+export async function askServer(body: { key: string; machine: string; check?: boolean; nonce?: string }, fetcher: typeof fetch = fetch): Promise<ServerAnswer | "offline"> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 20000);
   try {
@@ -164,7 +177,7 @@ const desktop = () => (isTauri() && !devFree()) || fake() !== null;
 
 function fakeStatus(state: LicenceState): LicenceStatus {
   const today = Math.floor(Date.now() / 86400000);
-  const daysLeft = { active: 200, grace: -5, expired: -40, "check-needed": 150 }[state as "active"] ?? null;
+  const daysLeft = { active: 200, grace: -5, expired: -40, "check-needed": 150, clock: 150 }[state as "active"] ?? null;
   const named = daysLeft !== null || state === "other-machine";
   const offlineLeft = state === "check-needed" ? -2 : daysLeft !== null ? Number(stored("nerdy.licence.fakeOffline") ?? 25) : null;
   return {
@@ -254,13 +267,15 @@ function markChecked() {
 
 /**
  * Asks the server again whether this computer's key is still its own. Quiet: at most every 6 hours once the server has
- * answered, unless `now` (the notice's "Check now"). The server may say the key was freed, moved or blocked: then the
- * licence is removed here.
+ * answered, unless `now` (the notice's "Check now", which first reads the licence again: the clock may have been set
+ * right). The server may say the key was freed, moved or blocked: then the licence is removed here, if the desktop side
+ * finds that refusal signed by the server for this check.
  */
 export function recheckLicence(now = false): Promise<"ok" | "offline" | "lost" | "skipped"> {
   checking ??= (async () => {
+    if (now && !fake()) await refreshLicence();
     const st = snap.status;
-    if (!st?.key || !["active", "grace", "check-needed"].includes(st.state)) return "skipped";
+    if (!st?.key || !["active", "grace", "check-needed", "clock"].includes(st.state)) return "skipped";
     if (!now && Date.now() - lastCheck() < CHECK_EVERY_MS) return "skipped";
     if (fake()) {
       await new Promise((r) => setTimeout(r, 400));
@@ -269,7 +284,8 @@ export function recheckLicence(now = false): Promise<"ok" | "offline" | "lost" |
       set({ status: fakeStatus("active") });
       return "ok";
     }
-    const answer = await askServer({ key: st.key, machine: st.machine, check: true });
+    const nonce = newNonce();
+    const answer = await askServer({ key: st.key, machine: st.machine, check: true, nonce });
     if (answer === "offline") return "offline";
     markChecked();
     if (answer.ok) {
@@ -280,9 +296,13 @@ export function recheckLicence(now = false): Promise<"ok" | "offline" | "lost" |
         return "offline";
       }
     }
-    if (answer.error === "freed" || answer.error === "moved" || answer.error === "blocked") {
-      set({ status: await invoke<LicenceStatus>("licence_drop", { reason: answer.error }) });
-      return "lost";
+    if ((answer.error === "freed" || answer.error === "moved" || answer.error === "blocked") && answer.refusal) {
+      try {
+        set({ status: await invoke<LicenceStatus>("licence_drop", { reason: answer.error, refusal: answer.refusal, nonce }) });
+        return "lost";
+      } catch {
+        return "offline"; // not the server's refusal (a fake server, a network in the middle): the licence stays
+      }
     }
     return "offline"; // the server could not answer properly: try again later
   })().finally(() => (checking = null));

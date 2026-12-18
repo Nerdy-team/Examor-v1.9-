@@ -19,6 +19,12 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS events_by_key ON events (id, at);
 
+-- The key maker's signed requests already taken (their signature), so a copy cannot be sent again; kept 15 minutes.
+CREATE TABLE IF NOT EXISTS admin_used (
+  sig  TEXT PRIMARY KEY,
+  at   INTEGER NOT NULL                     -- when it was taken (ms since 1970)
+);
+
 -- The team's shared list of keys made (one line per key made; a renewal is a new line with the same id). Every key maker
 -- keeps a copy in its keys-issued.csv, makes keys offline, and sends its new lines when it is online again. The latest
 -- edit of a line wins.

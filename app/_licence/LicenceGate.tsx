@@ -260,8 +260,10 @@ function Notice({ status, nudge }: { status: LicenceStatus; nudge: number }) {
           ? s.check
           : kind === "check-soon"
             ? fill(s.checkSoon, { n: Math.max(0, (status.offlineLeft ?? 0) + 1) })
-            : s.readOnly;
-  const isCheck = kind === "check" || kind === "check-soon";
+            : kind === "clock"
+              ? s.clock
+              : s.readOnly;
+  const isCheck = kind === "check" || kind === "check-soon" || kind === "clock";
   const checkNow = async () => {
     setChecking(true);
     setOffline(false);
@@ -284,7 +286,7 @@ function Notice({ status, nudge }: { status: LicenceStatus; nudge: number }) {
       </span>
       {isCheck ? (
         <button type="button" onClick={checkNow} disabled={checking} data-testid="licence-check-now" className="shrink-0 rounded-lg bg-white/15 px-3 py-1.5 font-semibold hover:bg-white/25 disabled:opacity-60">
-          {checking ? s.checkingNow : s.checkNow}
+          {checking ? s.checkingNow : kind === "clock" ? s.checkAgain : s.checkNow}
         </button>
       ) : (
         <button type="button" onClick={openLicenceDialog} className="shrink-0 rounded-lg bg-white/15 px-3 py-1.5 font-semibold hover:bg-white/25">

@@ -58,6 +58,7 @@ import { saveAppLang, useAppLang } from "@/app/_lang/appLang";
 import { UiProvider, translate } from "@/app/_lib/uiLang";
 import { useBlockClipboard } from "@/app/_lib/useBlockClipboard";
 import { useExam, type DropPoint } from "@/app/_lib/useExam";
+import { canEdit } from "@/app/_licence/licence";
 import { addVersion, type Version } from "@/app/_lib/versions";
 import { adoptFile, adoptVersion, loadExam } from "@/app/_lib/myExams";
 import { appLayout } from "@/app/_features/app";
@@ -793,6 +794,7 @@ export default function Editor({ start }: { start: Start }) {
 
   // A new exam from `template` (the current one is kept in its history first, and stays in My exams).
   const startExam = (template: Template, keep = true) => {
+    if (!canEdit()) return; // (a read-only licence: no new exam; the one open stays as it is, with its file)
     if (keep) keepCopy(tr("Before starting a new exam"));
     exam.newFromTemplate(template);
     setFile(null); // (a new exam: not in a file yet)
@@ -801,6 +803,7 @@ export default function Editor({ start }: { start: Start }) {
   };
   // File → New exam (Ctrl+N): an empty exam with the page design of the one shown (its header and footer, page, language: newExam.ts).
   const newBlankExam = () => {
+    if (!canEdit()) return;
     keepCopy(tr("Before starting a new exam"));
     exam.replaceDoc(blankLike(fullDoc, tr), { quiet: true });
     setFile(null); // (a new exam: not in a file yet)
@@ -817,10 +820,10 @@ export default function Editor({ start }: { start: Start }) {
     }
     if (!picked) return;
     const read = parseExamFile(picked.text);
-    if (!read) return notify(tr("This file is not an Exam Builder file"));
+    if (!read) return notify(tr("This file is not a Nerdy exam"));
     const { doc: opened, listed } = await adoptFile(read);
     keepCopy(tr("Before opening “{title}”", { title: opened.meta.title }));
-    exam.replaceDoc(opened, { quiet: listed });
+    exam.replaceDoc(opened, { quiet: listed, open: true });
     setFile(picked.path ? { path: picked.path, saved: opened } : null);
     setEditing(null);
     setSession((s) => s + 1);
@@ -833,7 +836,7 @@ export default function Editor({ start }: { start: Start }) {
     if (!(await exam.flushSave())) return notify(tr("Your latest changes could not be saved, so the other exam was not opened."));
     const next = await loadExam(id);
     if (!next) return notify(tr("This exam can't be read"));
-    exam.replaceDoc(next, { quiet: true, fresh: true });
+    exam.replaceDoc(next, { quiet: true, fresh: true, open: true });
     setFile(null); // (the file of the exam that was open)
     setEditing(null);
     setSession((s) => s + 1);
@@ -845,7 +848,7 @@ export default function Editor({ start }: { start: Start }) {
     keepCopy(tr("Before restoring a version"));
     const { doc: restored, listed } = await adoptVersion(structuredClone(v.doc), fullDoc.examId);
     if (restored.examId !== fullDoc.examId) setFile(null); // (another exam: Ctrl+S must not write it over this one's file)
-    exam.replaceDoc(restored, { quiet: listed });
+    exam.replaceDoc(restored, { quiet: listed, open: true });
     setEditing(null);
     setSession((s) => s + 1);
     setHistory(false);
@@ -1014,7 +1017,7 @@ export default function Editor({ start }: { start: Start }) {
   };
 
   // The window's name (taskbar, Alt+Tab): the exam's file, with a dot while it has changes not written to it
-  const windowTitle = file ? `${fileNameOf(file.path)}${file.saved !== fullDoc ? " •" : ""} — Examor` : "Examor";
+  const windowTitle = file ? `${fileNameOf(file.path)}${file.saved !== fullDoc ? " •" : ""} — Nerdy` : "Nerdy";
   useEffect(() => {
     document.title = windowTitle;
     if (isTauri()) void import("@tauri-apps/api/window").then(({ getCurrentWindow }) => getCurrentWindow().setTitle(windowTitle)).catch(() => undefined);
@@ -1042,7 +1045,7 @@ export default function Editor({ start }: { start: Start }) {
             const { ask } = await import("@tauri-apps/plugin-dialog");
             const tr = trRef.current;
             const leave = await ask(tr("Your latest changes could not be saved on this computer. Close anyway and lose them?"), {
-              title: "Examor",
+              title: "Nerdy",
               kind: "warning",
               okLabel: tr("Close anyway"),
               cancelLabel: tr("Cancel"),
@@ -1261,6 +1264,7 @@ export default function Editor({ start }: { start: Start }) {
     newExam: () => setPicker({ open: true, mustPick: false }),
     newBlankExam,
     applyDoc: (next, keepOld) => {
+      if (!canEdit()) return;
       if (keepOld) keepCopy(tr("Before changing the page layout"));
       // (made from the document shown: the correction sheet's own page layout while it is shown, never the whole file)
       if (exam.part === "sheet") exam.replaceView(next);

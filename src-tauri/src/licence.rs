@@ -11,9 +11,18 @@
 // online), and past those days the app is read-only until it can ("check-needed"). A key works up to its last day, then
 // GRACE_DAYS more ("grace"), then the app is read-only ("expired"). The page decides what each state allows (app/_licence/).
 //
-// Files in the app's data folder: licence.key, licence.proof, licence.seen (the latest day the app has seen, so setting the
-// clock back does not bring a licence back; a proof sets it to the server's day), licence.lost (why the server took the
-// licence away: freed, moved, blocked; shown on the activation screen).
+// The clock: the app keeps the latest day it has seen. A clock behind it by more than CLOCK_SLACK_DAYS makes the app
+// read-only ("clock") until the date is right again, so setting the clock back (with the server blocked) cannot stop the
+// licence's days from running. That day is kept with a check mark tied to this computer; a licence whose day is missing
+// or changed by hand needs a check online first ("check-needed"). (The mark's secret is in this program: it stops editing
+// by hand, not someone who takes the program apart.)
+//
+// The server takes a licence away only with a REFUSAL it signed (freed, moved, blocked) for this key, this computer and
+// the nonce the page has just sent with its check: a fake server or a network in the middle cannot.
+//
+// Files in the app's data folder: licence.key, licence.proof, licence.seen (the latest day seen, with its mark; a proof
+// sets it to the server's day), licence.lost (why the server took the licence away: freed, moved, blocked; shown on the
+// activation screen).
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use ed25519_dalek::{Signature, VerifyingKey};
@@ -32,9 +41,49 @@ const SERVER_PUBLIC: [u8; 32] = [
     0x7c, 0xef, 0xfd, 0xf1, 0x5b, 0xe1, 0x2d, 0x37, 0x2c, 0x16, 0xba, 0x13, 0xc4, 0xfd, 0x33, 0x4f, 0xc8, 0x1f, 0x0b, 0xb3,
     0x01, 0x8d, 0x11, 0x2b, 0x76, 0x78, 0xdd, 0x79, 0x38, 0x70, 0x95, 0x72,
 ];
+
+// The practice setup and the licence tests (scripts/licence/sandbox.mjs, scripts/licence/test/) run a DEVELOPMENT build
+// against a local activation server with throwaway keys: NERDY_TEST_MASTER and NERDY_TEST_SERVER (64 hex digits) replace
+// the two public keys, NERDY_TEST_MACHINE pretends to be another computer (its own code and its own licence files). Only in
+// a debug build: a release build has none of this, so a sold copy never takes a test key.
+fn master_key() -> [u8; 32] {
+    test_key("NERDY_TEST_MASTER").unwrap_or(PUBLIC_KEY)
+}
+fn server_key() -> [u8; 32] {
+    test_key("NERDY_TEST_SERVER").unwrap_or(SERVER_PUBLIC)
+}
+#[cfg(debug_assertions)]
+fn test_key(var: &str) -> Option<[u8; 32]> {
+    let h = std::env::var(var).ok()?;
+    if h.len() != 64 || !h.is_ascii() {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    for (i, b) in out.iter_mut().enumerate() {
+        *b = u8::from_str_radix(&h[2 * i..2 * i + 2], 16).ok()?;
+    }
+    Some(out)
+}
+#[cfg(not(debug_assertions))]
+fn test_key(_: &str) -> Option<[u8; 32]> {
+    None
+}
+#[cfg(debug_assertions)]
+fn test_machine() -> Option<String> {
+    std::env::var("NERDY_TEST_MACHINE").ok().map(|m| m.trim().to_string()).filter(|m| !m.is_empty())
+}
+#[cfg(not(debug_assertions))]
+fn test_machine() -> Option<String> {
+    None
+}
+
 const PREFIX: &str = "NERDY-";
 const VERSION: u8 = 2;
 const PROOF_VERSION: u8 = 1;
+const REFUSAL_VERSION: u8 = 2;
+const REASONS: [&str; 3] = ["freed", "moved", "blocked"];
+/// a clock this many days behind the latest day seen is still taken (a clock a little off around midnight)
+pub const CLOCK_SLACK_DAYS: i64 = 1;
 /// 2026-01-01 as days since 1970-01-01: licence days count from here
 const EPOCH_DAY: i64 = 20454;
 pub const GRACE_DAYS: i64 = 14;
@@ -115,6 +164,53 @@ pub fn read_proof(text: &str, server: &[u8; 32]) -> Option<Proof> {
     Some(Proof { id, machine, checked: u16::from_be_bytes([payload[14], payload[15]]) as i64 })
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct Refusal {
+    pub id: [u8; 8],
+    pub machine: [u8; 5],
+    pub reason: &'static str,
+    pub nonce: [u8; 16],
+}
+
+/// Reads a refusal from the activation server; None if it is not one, or not signed by the server.
+pub fn read_refusal(text: &str, server: &[u8; 32]) -> Option<Refusal> {
+    let bytes = URL_SAFE_NO_PAD.decode(text.trim().trim_end_matches('=')).ok()?;
+    if bytes.len() != 31 + 64 || bytes[0] != REFUSAL_VERSION {
+        return None;
+    }
+    let (payload, sig) = bytes.split_at(31);
+    if !verify(server, payload, sig) {
+        return None;
+    }
+    let reason = *REASONS.get((payload[14] as usize).checked_sub(1)?)?;
+    let mut id = [0u8; 8];
+    id.copy_from_slice(&payload[1..9]);
+    let mut machine = [0u8; 5];
+    machine.copy_from_slice(&payload[9..14]);
+    let mut nonce = [0u8; 16];
+    nonce.copy_from_slice(&payload[15..31]);
+    Some(Refusal { id, machine, reason, nonce })
+}
+
+/// 32 hex digits -> 16 bytes
+fn nonce_bytes(hex: &str) -> Option<[u8; 16]> {
+    if hex.len() != 32 || !hex.is_ascii() {
+        return None;
+    }
+    let mut out = [0u8; 16];
+    for (i, b) in out.iter_mut().enumerate() {
+        *b = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).ok()?;
+    }
+    Some(out)
+}
+
+/// The reason of a refusal, if the server signed it for this key, this computer and this nonce (and this reason).
+pub fn refusal_fits(key: &str, refusal: &str, reason: &str, nonce: &str, machine: &[u8; 5], master: &[u8; 32], server: &[u8; 32]) -> Option<&'static str> {
+    let l = read_key(key, master).ok()?;
+    let nonce = nonce_bytes(nonce)?;
+    read_refusal(refusal, server).filter(|r| r.id == l.id && &r.machine == machine && r.nonce == nonce && r.reason == reason).map(|r| r.reason)
+}
+
 /// The computer's 5 bytes, from its MachineGuid (or another id of the system).
 pub fn machine_bytes(id: &str) -> [u8; 5] {
     let hash = Sha256::digest(format!("nerdy-machine-v1:{}", id.trim().to_lowercase()).as_bytes());
@@ -149,18 +245,85 @@ fn system_id() -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
+/// The system's UUID from the firmware's SMBIOS table (type 1, "System Information"), as 32 hex digits; None when the
+/// table has none, or only a placeholder (all zeros, all FF, the generic one of some boards).
+pub fn smbios_uuid(raw: &[u8]) -> Option<String> {
+    // RawSMBIOSData: 4 bytes of versions, the table's length (u32), then the table: structures of {type, length, handle,
+    // formatted bytes} each followed by its strings, ended by two zero bytes
+    let len = u32::from_le_bytes(raw.get(4..8)?.try_into().ok()?) as usize;
+    let table = raw.get(8..)?;
+    let table = &table[..len.min(table.len())];
+    const GENERIC: [u8; 16] = [0x00, 0x02, 0x00, 0x03, 0x00, 0x04, 0x00, 0x05, 0x00, 0x06, 0x00, 0x07, 0x00, 0x08, 0x00, 0x09];
+    let mut i = 0;
+    while i + 4 <= table.len() {
+        let (kind, size) = (table[i], table[i + 1] as usize);
+        if size < 4 || i + size > table.len() {
+            return None;
+        }
+        if kind == 1 {
+            let uuid = table.get(i + 8..i + 24).filter(|_| size >= 24)?;
+            if uuid.iter().all(|&b| b == 0) || uuid.iter().all(|&b| b == 0xff) || uuid == GENERIC {
+                return None;
+            }
+            return Some(uuid.iter().map(|b| format!("{b:02x}")).collect());
+        }
+        if kind == 127 {
+            return None; // end of the table
+        }
+        let mut j = i + size;
+        while j + 1 < table.len() && !(table[j] == 0 && table[j + 1] == 0) {
+            j += 1;
+        }
+        i = j + 2;
+    }
+    None
+}
+
+#[cfg(windows)]
+fn firmware_id() -> Option<String> {
+    use windows_sys::Win32::System::SystemInformation::GetSystemFirmwareTable;
+    const RSMB: u32 = u32::from_be_bytes(*b"RSMB");
+    // SAFETY: a null buffer of size 0 only asks for the size; then a buffer of that size is filled
+    let size = unsafe { GetSystemFirmwareTable(RSMB, 0, std::ptr::null_mut(), 0) };
+    if size == 0 || size > 1 << 20 {
+        return None;
+    }
+    let mut buf = vec![0u8; size as usize];
+    let got = unsafe { GetSystemFirmwareTable(RSMB, 0, buf.as_mut_ptr(), size) };
+    if got == 0 || got > size {
+        return None;
+    }
+    smbios_uuid(&buf[..got as usize])
+}
+
+#[cfg(not(windows))]
+fn firmware_id() -> Option<String> {
+    let raw = fs::read_to_string("/sys/class/dmi/id/product_uuid").ok()?;
+    let hex: String = raw.trim().chars().filter(|c| c.is_ascii_hexdigit()).collect::<String>().to_lowercase();
+    (hex.len() == 32 && hex.chars().any(|c| c != '0') && hex.chars().any(|c| c != 'f')).then_some(hex)
+}
+
+/// This computer: its Windows MachineGuid (a registry value: copied easily) together with the firmware's system UUID
+/// (on the motherboard: not copied by copying files or registry values), so one key's files and registry copied to
+/// another computer do not make the same code.
 fn this_machine() -> [u8; 5] {
+    if let Some(name) = test_machine() {
+        return machine_bytes(&format!("test-computer:{name}"));
+    }
     let id = system_id()
         .or_else(|| std::env::var("COMPUTERNAME").ok())
         .or_else(|| std::env::var("HOSTNAME").ok())
         .unwrap_or_default();
-    machine_bytes(&id)
+    match firmware_id() {
+        Some(fw) => machine_bytes(&format!("{id}|fw:{fw}")),
+        None => machine_bytes(&id),
+    }
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
-    /// "none" | "invalid" | "other-machine" | "active" | "grace" | "expired" | "check-needed"
+    /// "none" | "invalid" | "other-machine" | "active" | "grace" | "expired" | "check-needed" | "clock"
     pub state: &'static str,
     /// this computer's code
     pub machine: String,
@@ -236,28 +399,86 @@ pub fn state_for(left: i64, offline_left: i64) -> &'static str {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Clock {
+    Ok,
+    /// the clock is behind a day the app has already seen
+    Back,
+    /// the latest day seen is missing or was changed by hand
+    Unknown,
+}
+
+/// The day to count with (never earlier than the latest day seen) and what the clock looks like.
+pub fn clock_of(now: i64, seen: Option<i64>) -> (i64, Clock) {
+    match seen {
+        None => (now, Clock::Unknown),
+        Some(s) if now >= s => (now, Clock::Ok),
+        Some(s) if now >= s - CLOCK_SLACK_DAYS => (s, Clock::Ok),
+        Some(s) => (s, Clock::Back),
+    }
+}
+
+/// An activated licence with a clock set back is read-only until the date is right ("clock"); one whose latest day seen
+/// is missing or changed needs a check online ("check-needed"). An ended one stays "expired".
+pub fn with_clock(mut s: Status, clock: Clock) -> Status {
+    match clock {
+        Clock::Back if matches!(s.state, "active" | "grace" | "check-needed") => s.state = "clock",
+        Clock::Unknown if matches!(s.state, "active" | "grace") => s.state = "check-needed",
+        _ => {}
+    }
+    s
+}
+
+// The latest day seen, as kept in licence.seen: "<day>.<mark>", the mark tied to this computer. Its secret is only in this
+// program: it stops the file being edited by hand.
+const SEEN_SECRET: &[u8] = b"nerdy-seen-v1:9f3c1e7a52b84d06a1c7e2f5d8b3906e";
+
+fn seen_mark(day: i64, machine: &[u8; 5]) -> String {
+    let mut h = Sha256::new();
+    h.update(SEEN_SECRET);
+    h.update(machine);
+    h.update(day.to_string().as_bytes());
+    h.finalize()[..8].iter().map(|b| format!("{b:02x}")).collect()
+}
+
+pub fn seen_text(day: i64, machine: &[u8; 5]) -> String {
+    format!("{day}.{}", seen_mark(day, machine))
+}
+
+/// the day kept in licence.seen, if its mark is right for this computer
+pub fn read_seen(text: &str, machine: &[u8; 5]) -> Option<i64> {
+    let (day, mark) = text.trim().split_once('.')?;
+    let day: i64 = day.parse().ok()?;
+    (mark == seen_mark(day, machine)).then_some(day)
+}
+
 fn real_today() -> i64 {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
     secs / 86400 - EPOCH_DAY
 }
 
 fn folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let mut dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    if let Some(name) = test_machine() {
+        // a pretend computer keeps its own licence files
+        let safe: String = name.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+        dir = dir.join(format!("test-computer-{safe}"));
+    }
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir)
 }
 
-/// today, never earlier than a day the app has already seen (the clock set back)
-fn today(dir: &PathBuf) -> i64 {
+/// today, never earlier than a day the app has already seen, and what the clock looks like. A missing or changed
+/// licence.seen is left as it is (only a proof from the server writes it again).
+fn today(dir: &PathBuf, machine: &[u8; 5]) -> (i64, Clock) {
     let seen_file = dir.join("licence.seen");
-    let seen = fs::read_to_string(&seen_file).ok().and_then(|s| s.trim().parse::<i64>().ok()).unwrap_or(i64::MIN);
+    let seen = fs::read_to_string(&seen_file).ok().and_then(|s| read_seen(&s, machine));
     let now = real_today();
-    if now > seen {
-        let _ = fs::write(&seen_file, now.to_string());
-        now
-    } else {
-        seen
+    let (day, clock) = clock_of(now, seen);
+    if seen.is_some_and(|s| now > s) {
+        let _ = fs::write(&seen_file, seen_text(now, machine));
     }
+    (day, clock)
 }
 
 fn read(dir: &PathBuf, name: &str) -> Option<String> {
@@ -265,7 +486,9 @@ fn read(dir: &PathBuf, name: &str) -> Option<String> {
 }
 
 fn current(dir: &PathBuf) -> Status {
-    let mut s = status_of(read(dir, "licence.key").as_deref(), read(dir, "licence.proof").as_deref(), &this_machine(), today(dir), &PUBLIC_KEY, &SERVER_PUBLIC);
+    let machine = this_machine();
+    let (day, clock) = today(dir, &machine);
+    let mut s = with_clock(status_of(read(dir, "licence.key").as_deref(), read(dir, "licence.proof").as_deref(), &machine, day, &master_key(), &server_key()), clock);
     s.lost = read(dir, "licence.lost").map(|t| t.trim().to_string());
     s
 }
@@ -296,7 +519,7 @@ pub struct Prepared {
 /// Checks a key typed in (offline) before the page sends it to the server.
 #[tauri::command]
 pub fn licence_prepare(key: String) -> Prepared {
-    Prepared { error: key_error(&key, real_today(), &PUBLIC_KEY), machine: machine_code(&this_machine()) }
+    Prepared { error: key_error(&key, real_today(), &master_key()), machine: machine_code(&this_machine()) }
 }
 
 /// Whether a proof from the server belongs to this key and this computer.
@@ -310,7 +533,7 @@ fn keep(dir: &PathBuf, key: &str, p: &Proof, proof: &str) -> Result<(), String> 
     fs::write(dir.join("licence.key"), clean).map_err(|e| e.to_string())?;
     fs::write(dir.join("licence.proof"), proof.trim()).map_err(|e| e.to_string())?;
     // the server's day: also the way back from a clock once set too far ahead
-    fs::write(dir.join("licence.seen"), p.checked.to_string()).map_err(|e| e.to_string())?;
+    fs::write(dir.join("licence.seen"), seen_text(p.checked, &p.machine)).map_err(|e| e.to_string())?;
     let _ = fs::remove_file(dir.join("licence.lost"));
     Ok(())
 }
@@ -330,8 +553,8 @@ pub struct Activation {
 pub fn licence_activate(app: tauri::AppHandle, key: String, proof: String) -> Result<Activation, String> {
     let dir = folder(&app)?;
     let machine = this_machine();
-    let error = key_error(&key, real_today(), &PUBLIC_KEY);
-    let fits = proof_fits(&key, &proof, &machine, &PUBLIC_KEY, &SERVER_PUBLIC);
+    let error = key_error(&key, real_today(), &master_key());
+    let fits = proof_fits(&key, &proof, &machine, &master_key(), &server_key());
     match (error, fits) {
         (None, Some(p)) => {
             keep(&dir, &key, &p, &proof)?;
@@ -346,20 +569,24 @@ pub fn licence_activate(app: tauri::AppHandle, key: String, proof: String) -> Re
 pub fn licence_confirm(app: tauri::AppHandle, proof: String) -> Result<Status, String> {
     let dir = folder(&app)?;
     let key = read(&dir, "licence.key").ok_or("no licence key")?;
-    let p = proof_fits(&key, &proof, &this_machine(), &PUBLIC_KEY, &SERVER_PUBLIC).ok_or("the proof does not fit this licence")?;
+    let p = proof_fits(&key, &proof, &this_machine(), &master_key(), &server_key()).ok_or("the proof does not fit this licence")?;
+    // (an older proof than the one kept would set the latest day seen back)
+    let kept = read(&dir, "licence.proof").and_then(|t| read_proof(&t, &server_key()));
+    if kept.is_some_and(|k| k.id == p.id && k.checked > p.checked) {
+        return Err("an older proof than the one kept".into());
+    }
     keep(&dir, &key, &p, &proof)?;
     Ok(current(&dir))
 }
 
 /// The server took the licence away (freed for another computer, moved, blocked): the key and its proof are removed, and
-/// the reason kept for the activation screen.
+/// the reason kept for the activation screen. Only with the server's signed refusal for this key, this computer and the
+/// nonce the page sent with its check; anything else leaves the licence as it is.
 #[tauri::command]
-pub fn licence_drop(app: tauri::AppHandle, reason: String) -> Result<Status, String> {
+pub fn licence_drop(app: tauri::AppHandle, reason: String, refusal: String, nonce: String) -> Result<Status, String> {
     let dir = folder(&app)?;
-    let reason = match reason.as_str() {
-        "freed" | "moved" | "blocked" => reason,
-        _ => return Err("unknown reason".into()),
-    };
+    let key = read(&dir, "licence.key").ok_or("no licence key")?;
+    let reason = refusal_fits(&key, &refusal, &reason, &nonce, &this_machine(), &master_key(), &server_key()).ok_or("the refusal is not the server's")?;
     let _ = fs::remove_file(dir.join("licence.proof"));
     let _ = fs::remove_file(dir.join("licence.key"));
     fs::write(dir.join("licence.lost"), reason).map_err(|e| e.to_string())?;
@@ -481,6 +708,120 @@ mod tests {
         assert_eq!(key_error("NERDY-abc", ISSUED, &TEST_MASTER), Some("format"));
         assert_eq!(key_error(GOOD, EXPIRES + GRACE_DAYS + 1, &TEST_MASTER), Some("expired"));
         assert_eq!(key_error(GOOD, EXPIRES + 5, &TEST_MASTER), None); // in its grace: still taken
+    }
+
+    // refusals: signed here with a throwaway server key made from a fixed seed
+    fn refusal(signer: &ed25519_dalek::SigningKey, id: [u8; 8], machine: [u8; 5], code: u8, nonce: [u8; 16]) -> String {
+        use ed25519_dalek::Signer;
+        let mut p = vec![REFUSAL_VERSION];
+        p.extend_from_slice(&id);
+        p.extend_from_slice(&machine);
+        p.push(code);
+        p.extend_from_slice(&nonce);
+        let sig = signer.sign(&p);
+        p.extend_from_slice(&sig.to_bytes());
+        URL_SAFE_NO_PAD.encode(p)
+    }
+
+    #[test]
+    fn only_the_servers_signed_refusal_takes_a_licence_away() {
+        let server = ed25519_dalek::SigningKey::from_bytes(&[7u8; 32]);
+        let fake = ed25519_dalek::SigningKey::from_bytes(&[8u8; 32]);
+        let public = server.verifying_key().to_bytes();
+        let id = [0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef];
+        let nonce = [0x5au8; 16];
+        let hex = "5a".repeat(16);
+        let fits = |r: &str, reason: &str, n: &str| refusal_fits(GOOD, r, reason, n, &m(), &TEST_MASTER, &public);
+        let good = refusal(&server, id, m(), 1, nonce);
+        assert_eq!(fits(&good, "freed", &hex), Some("freed"));
+        assert_eq!(fits(&refusal(&server, id, m(), 2, nonce), "moved", &hex), Some("moved"));
+        assert_eq!(fits(&refusal(&server, id, m(), 3, nonce), "blocked", &hex), Some("blocked"));
+        // another reason than the one signed, another nonce (an old refusal sent again), another computer, another key
+        assert_eq!(fits(&good, "blocked", &hex), None);
+        assert_eq!(fits(&good, "freed", &"00".repeat(16)), None);
+        assert_eq!(fits(&refusal(&server, id, [1, 2, 3, 4, 5], 1, nonce), "freed", &hex), None);
+        assert_eq!(fits(&refusal(&server, [9; 8], m(), 1, nonce), "freed", &hex), None);
+        // not signed by the server: a fake server, the seller's key, a changed one, nonsense
+        assert_eq!(fits(&refusal(&fake, id, m(), 1, nonce), "freed", &hex), None);
+        let mut bytes = URL_SAFE_NO_PAD.decode(&good).unwrap();
+        bytes[14] = 3;
+        assert_eq!(fits(&URL_SAFE_NO_PAD.encode(&bytes), "blocked", &hex), None);
+        assert_eq!(fits(&refusal(&server, id, m(), 0, nonce), "freed", &hex), None);
+        assert_eq!(fits(&refusal(&server, id, m(), 4, nonce), "freed", &hex), None);
+        assert_eq!(fits("", "freed", &hex), None);
+        assert_eq!(fits(PROOF, "freed", &hex), None);
+        assert_eq!(fits(&good, "freed", "zz"), None);
+    }
+
+    #[test]
+    fn a_clock_set_back_stops_the_licence() {
+        assert_eq!(clock_of(400, Some(390)), (400, Clock::Ok));
+        assert_eq!(clock_of(400, Some(400)), (400, Clock::Ok));
+        assert_eq!(clock_of(399, Some(400)), (400, Clock::Ok)); // a day off: taken, counted from the day seen
+        assert_eq!(clock_of(398, Some(400)), (400, Clock::Back));
+        assert_eq!(clock_of(10, Some(400)), (400, Clock::Back));
+        assert_eq!(clock_of(400, None), (400, Clock::Unknown));
+        let active = st(Some(GOOD), Some(PROOF), ISSUED + 5);
+        assert_eq!(with_clock(active.clone(), Clock::Ok).state, "active");
+        assert_eq!(with_clock(active.clone(), Clock::Back).state, "clock");
+        assert_eq!(with_clock(active, Clock::Unknown).state, "check-needed");
+        assert_eq!(with_clock(st(Some(GOOD), Some(PROOF), EXPIRES + 2), Clock::Back).state, "clock"); // in its grace
+        assert_eq!(with_clock(st(Some(GOOD), Some(PROOF), ISSUED + OFFLINE_DAYS + 3), Clock::Back).state, "clock");
+        assert_eq!(with_clock(st(Some(GOOD), Some(PROOF), EXPIRES + GRACE_DAYS + 1), Clock::Back).state, "expired");
+        assert_eq!(with_clock(st(None, None, ISSUED), Clock::Unknown).state, "none");
+        assert_eq!(with_clock(st(Some(GOOD), Some(PROOF_OTHER_MACHINE), ISSUED), Clock::Back).state, "other-machine");
+    }
+
+    #[test]
+    fn the_latest_day_seen_cannot_be_edited_by_hand() {
+        let t = seen_text(400, &m());
+        assert_eq!(read_seen(&t, &m()), Some(400));
+        assert_eq!(read_seen(&format!(" {t}\n"), &m()), Some(400));
+        let (_, mark) = t.split_once('.').unwrap();
+        assert_eq!(read_seen(&format!("355.{mark}"), &m()), None); // the day changed, its mark kept
+        assert_eq!(read_seen(&t, &[1, 2, 3, 4, 5]), None); // copied from another computer
+        assert_eq!(read_seen("400", &m()), None); // the old plain number
+        assert_eq!(read_seen("", &m()), None);
+        assert_eq!(read_seen("abc.def", &m()), None);
+    }
+
+    /// a raw SMBIOS table: header, a type 0 (BIOS) with its strings, a type 1 with `uuid`, the end
+    fn smbios(uuid: [u8; 16]) -> Vec<u8> {
+        let mut t = vec![0u8, 4, 0, 0];
+        t.extend_from_slice(b"Vendor\0\0");
+        let mut s1 = vec![1u8, 0x1b, 1, 0, 1, 2, 3, 4];
+        s1.extend_from_slice(&uuid);
+        s1.extend_from_slice(&[6, 5, 6]);
+        t.extend_from_slice(&s1);
+        t.extend_from_slice(b"Maker\0Model\0\0");
+        t.extend_from_slice(&[127, 4, 2, 0, 0, 0]);
+        let mut raw = vec![0u8, 3, 4, 0];
+        raw.extend_from_slice(&(t.len() as u32).to_le_bytes());
+        raw.extend_from_slice(&t);
+        raw
+    }
+
+    #[test]
+    fn reads_the_firmware_uuid() {
+        let uuid = [0x4c, 0x4c, 0x45, 0x44, 0x00, 0x51, 0x38, 0x10, 0x80, 0x48, 0xb7, 0xc0, 0x4f, 0x52, 0x50, 0x32];
+        assert_eq!(smbios_uuid(&smbios(uuid)).as_deref(), Some("4c4c4544005138108048b7c04f525032"));
+        // placeholders are no id
+        assert_eq!(smbios_uuid(&smbios([0; 16])), None);
+        assert_eq!(smbios_uuid(&smbios([0xff; 16])), None);
+        assert_eq!(smbios_uuid(&smbios([0x00, 0x02, 0x00, 0x03, 0x00, 0x04, 0x00, 0x05, 0x00, 0x06, 0x00, 0x07, 0x00, 0x08, 0x00, 0x09])), None);
+        // cut short or nonsense: no id, no panic
+        let full = smbios(uuid);
+        for n in 0..full.len() {
+            let _ = smbios_uuid(&full[..n]);
+        }
+        assert_eq!(smbios_uuid(&[]), None);
+        assert_eq!(smbios_uuid(&[0, 3, 4, 0, 255, 255, 255, 255, 1, 2]), None);
+    }
+
+    #[test]
+    fn this_computer_has_a_firmware_id() {
+        // (information only: a virtual machine may have none, the code then comes from the MachineGuid alone)
+        println!("firmware id here: {:?}, code: {}", firmware_id().map(|f| format!("{}…", &f[..8])), machine_code(&this_machine()));
     }
 
     #[test]

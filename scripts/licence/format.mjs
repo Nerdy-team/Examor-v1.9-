@@ -15,11 +15,25 @@
 // proof text = base64url( payload ‖ signature )
 // payload    = [0]       version, 1
 //              [1..9]    the key's id
-//              [9..14]   the computer: the first 5 bytes of SHA-256("nerdy-machine-v1:" + Windows MachineGuid, lower case)
+//              [9..14]   the computer: the first 5 bytes of SHA-256("nerdy-machine-v1:" + id, lower case), where id is
+//                        the Windows MachineGuid + "|fw:" + the firmware's system UUID (SMBIOS type 1, 32 hex digits), or
+//                        the MachineGuid alone when the firmware has none (licence.rs this_machine). The server only sees
+//                        the code.
 //              [14..16]  the day the server checked it (the app works offline up to OFFLINE_DAYS after it)
 // signature  = Ed25519 of the payload by the server's own key (its public half is in licence.rs)
 //
 // The computer code the app shows: those 5 bytes in Crockford base32, "XXXX-XXXX".
+//
+// REFUSAL (made by the activation server when a re-check finds the key freed, moved to another computer, or blocked)
+// refusal text = base64url( payload ‖ signature )
+// payload      = [0]       version, 2
+//                [1..9]    the key's id
+//                [9..14]   the computer
+//                [14]      why: 1 freed, 2 moved, 3 blocked
+//                [15..31]  the nonce the app sent with that check (16 random bytes): an old refusal cannot be sent again
+// signature    = Ed25519 of the payload by the server's own key. The app removes its licence only on a refusal that fits
+//                its key, this computer and the nonce it has just sent: anyone else answering (a fake server, a network in
+//                the middle) cannot take a licence away.
 //
 // ADMIN REQUEST (the key maker asks the server about keys): JSON {action, ts, ...}, sent with the Ed25519 signature of
 // "nerdy-admin-v1:" + that JSON by the seller's private key; the server refuses it 5 minutes after ts.
@@ -27,6 +41,9 @@
 export const PREFIX = "NERDY-";
 export const VERSION = 2;
 export const PROOF_VERSION = 1;
+export const REFUSAL_VERSION = 2;
+/** a refusal's reason; its code is the place in this list + 1 */
+export const REASONS = ["freed", "moved", "blocked"];
 export const EPOCH_DAY = 20454; // 2026-01-01 as days since 1970-01-01 (UTC)
 export const MAX_NAME = 60;
 export const GRACE_DAYS = 14;
@@ -121,6 +138,19 @@ export function makeProof({ id, machine, checked }) {
   Buffer.from(id, "hex").copy(p, 1, 0, 8);
   Buffer.from(machine).copy(p, 9, 0, 5);
   p.writeUInt16BE(checked, 14);
+  return p;
+}
+
+/** the refusal's payload bytes; `nonce` is 16 bytes */
+export function makeRefusal({ id, machine, reason, nonce }) {
+  const code = REASONS.indexOf(reason) + 1;
+  if (!code) throw new Error(`not a reason: ${reason}`);
+  const p = Buffer.alloc(31);
+  p[0] = REFUSAL_VERSION;
+  Buffer.from(id, "hex").copy(p, 1, 0, 8);
+  Buffer.from(machine).copy(p, 9, 0, 5);
+  p[14] = code;
+  Buffer.from(nonce).copy(p, 15, 0, 16);
   return p;
 }
 

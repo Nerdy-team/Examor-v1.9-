@@ -10,11 +10,18 @@
 //   PROOF_KEY      secret: this server's own Ed25519 private key (PKCS#8, base64) that signs the proofs; the app holds its
 //                  public half. Set with `npx wrangler secret put PROOF_KEY`.
 //   DB             the D1 database (schema.sql)
+//   LIMIT          a rate limit (wrangler.toml [[ratelimits]]): requests per address and minute, "busy" (429) past it.
+//                  RATE_LIMIT_OFF = "1" turns it off (the local test servers send many requests at once)
 //
-// POST /v1/activate  {key, machine, check?}   from the app. check: a re-check, which never ties a key to a new computer.
-//   -> {ok: true, proof, checked} | {ok: false, error}
+// POST /v1/activate  {key, machine, check?, nonce?}   from the app. check: a re-check, which never ties a key to a new
+//   computer that is not its own (a key this server has no line for, e.g. after its database was lost, is taken by the
+//   computer that checks it, as an activation would).
+//   -> {ok: true, proof, checked} | {ok: false, error, refusal?}
 //      errors: bad-request, format, signature, expired, blocked, other-machine (activate), freed / moved (check)
-// POST /v1/admin     {req, sig}               from the key maker; req is JSON {action, ts, ...} signed (see format.mjs)
+//      refusal: on a check refused as freed, moved or blocked, when the app sent a nonce (32 hex digits): the reason signed
+//      by this server's key with that nonce (format.mjs). The app removes its licence only on such a signed refusal.
+// POST /v1/admin     {req, sig}               from the key maker; req is JSON {action, ts, ...} signed (see format.mjs);
+//   each signed request is taken once: the same one sent again is refused ("replayed")
 //   actions: status {ids}, free {id}, block {id, blocked}, history {id},
 //            sales-sync {put: [lines]} -> {rows}: the team's shared list of keys made (every key maker sends its new lines)
 
@@ -22,6 +29,8 @@ const EPOCH_DAY = 20454; // 2026-01-01
 const GRACE_DAYS = 14;
 const KEY_VERSION = 2;
 const PROOF_VERSION = 1;
+const REFUSAL_VERSION = 2;
+const REASONS = { freed: 1, moved: 2, blocked: 3 };
 const PREFIX = "NERDY-";
 const ADMIN_CONTEXT = "nerdy-admin-v1:";
 const ADMIN_WINDOW_MS = 5 * 60 * 1000;
@@ -63,7 +72,8 @@ function encodeMachine(bytes) {
   return `${s.slice(0, 4)}-${s.slice(4)}`;
 }
 function decodeMachine(text) {
-  const s = String(text ?? "").toUpperCase().replace(/[\s-]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
+  if (typeof text !== "string") return null;
+  const s = text.toUpperCase().replace(/[\s-]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
   if (s.length !== 8) return null;
   let n = 0n;
   for (const c of s) {
@@ -126,6 +136,22 @@ async function makeProof(id, machine, checked, proofKey) {
   return toB64url(out);
 }
 
+/** a check refused, signed with the nonce the app sent (none without a nonce: the app then keeps its licence) */
+async function refusal(id, machine, reason, nonce, proofKey) {
+  if (!nonce) return undefined;
+  const p = new Uint8Array(31);
+  p[0] = REFUSAL_VERSION;
+  p.set(fromHex(id), 1);
+  p.set(machine, 9);
+  p[14] = REASONS[reason];
+  p.set(nonce, 15);
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, proofKey, p));
+  const out = new Uint8Array(p.length + sig.length);
+  out.set(p);
+  out.set(sig, p.length);
+  return toB64url(out);
+}
+
 const log = (env, id, what, machine = null) => env.DB.prepare("INSERT INTO events (at, id, what, machine) VALUES (?, ?, ?, ?)").bind(now(), id, what, machine).run();
 
 async function activate(body, env) {
@@ -137,31 +163,34 @@ async function activate(body, env) {
   const t = today();
   const code = encodeMachine(machine);
   const check = body.check === true;
+  const nonce = typeof body.nonce === "string" && /^[0-9a-f]{32}$/.test(body.nonce) ? fromHex(body.nonce) : null;
+  const refused = async (error) => json({ ok: false, error, refusal: check ? await refusal(k.id, machine, error, nonce, proof) : undefined });
   if (t > k.expires + GRACE_DAYS) return json({ ok: false, error: "expired" });
 
   const row = await env.DB.prepare("SELECT machine, blocked FROM keys WHERE id = ?").bind(k.id).first();
   if (row?.blocked) {
     await log(env, k.id, check ? "check-blocked" : "refused-blocked", code);
-    return json({ ok: false, error: "blocked" });
+    return refused("blocked");
   }
 
-  if (check) {
-    // a re-check never ties the key to a computer: it only confirms the one it is tied to
-    const r = await env.DB.prepare("UPDATE keys SET last_seen = ?, expires = max(expires, ?) WHERE id = ? AND machine = ?").bind(now(), k.expires, k.id, code).run();
+  if (check && row) {
+    // a re-check never ties the key to another computer: it only confirms the one it is tied to
+    const r = await env.DB.prepare("UPDATE keys SET last_seen = ?, expires = max(coalesce(expires, 0), ?) WHERE id = ? AND machine = ?").bind(now(), k.expires, k.id, code).run();
     if (!r.meta.changes) {
-      const error = row?.machine ? "moved" : "freed";
+      const error = row.machine ? "moved" : "freed";
       await log(env, k.id, "check-" + error, code);
-      return json({ ok: false, error });
+      return refused(error);
     }
   } else {
     // ties the key to this computer, only if it is free or already this computer's (one statement: two computers
-    // activating the same key at once cannot both win)
+    // activating the same key at once cannot both win). Also a re-check of a key this server has no line for (its
+    // database lost, or a new server): the computer that has it keeps it, instead of every teacher losing their licence.
     const at = now();
     const r = await env.DB.prepare(
       `INSERT INTO keys (id, name, expires, machine, activated_at, last_seen) VALUES (?1, ?2, ?3, ?4, ?5, ?5)
        ON CONFLICT(id) DO UPDATE SET
          name = excluded.name,
-         expires = max(keys.expires, excluded.expires),
+         expires = max(coalesce(keys.expires, 0), excluded.expires),
          activated_at = CASE WHEN keys.machine IS NULL THEN excluded.activated_at ELSE keys.activated_at END,
          machine = excluded.machine,
          last_seen = excluded.last_seen
@@ -170,10 +199,11 @@ async function activate(body, env) {
       .bind(k.id, k.name, k.expires, code, at)
       .run();
     if (!r.meta.changes) {
-      await log(env, k.id, "refused-other-machine", code);
-      return json({ ok: false, error: "other-machine" });
+      // (a re-check that lost the race for a key with no line yet: another computer has just taken it)
+      await log(env, k.id, check ? "check-moved" : "refused-other-machine", code);
+      return check ? refused("moved") : json({ ok: false, error: "other-machine" });
     }
-    if (row?.machine !== code) await log(env, k.id, "activated", code);
+    if (row?.machine !== code) await log(env, k.id, check ? "adopted" : "activated", code);
   }
   return json({ ok: true, proof: await makeProof(k.id, machine, t, proof), checked: t });
 }
@@ -238,8 +268,18 @@ async function admin(body, env) {
   if (sig.length !== 64) return json({ ok: false, error: "signature" }, 403);
   const signed = new TextEncoder().encode(ADMIN_CONTEXT + body.req);
   if (!(await crypto.subtle.verify({ name: "Ed25519" }, master, sig, signed))) return json({ ok: false, error: "signature" }, 403);
-  const req = JSON.parse(body.req);
-  if (!(Math.abs(Date.now() - Number(req.ts)) <= ADMIN_WINDOW_MS)) return json({ ok: false, error: "too-old" }, 403);
+  let req;
+  try {
+    req = JSON.parse(body.req);
+  } catch {
+    return json({ ok: false, error: "bad-request" }, 400);
+  }
+  if (!req || typeof req !== "object" || !(Math.abs(Date.now() - Number(req.ts)) <= ADMIN_WINDOW_MS)) return json({ ok: false, error: "too-old" }, 403);
+  // taken once: a request copied on its way cannot be sent again within its minutes (kept a little longer than they last)
+  const at = Date.now();
+  const fresh = await env.DB.prepare("INSERT INTO admin_used (sig, at) VALUES (?, ?) ON CONFLICT(sig) DO NOTHING").bind(hex(sig), at).run();
+  if (!fresh.meta.changes) return json({ ok: false, error: "replayed" }, 403);
+  await env.DB.prepare("DELETE FROM admin_used WHERE at < ?").bind(at - 3 * ADMIN_WINDOW_MS).run();
   const isId = (v) => typeof v === "string" && /^[0-9a-f]{16}$/.test(v);
 
   switch (req.action) {
@@ -292,6 +332,11 @@ const worker = {
       return json({ ok: false, error: "bad-request" }, 400);
     }
     try {
+      if (env.LIMIT && env.RATE_LIMIT_OFF !== "1") {
+        const address = request.headers.get("cf-connecting-ip") ?? "local";
+        const { success } = await env.LIMIT.limit({ key: `${address}|${url.pathname}` });
+        if (!success) return json({ ok: false, error: "busy" }, 429);
+      }
       if (url.pathname === "/v1/activate") return await activate(body, env);
       if (url.pathname === "/v1/admin") return await admin(body, env);
       return json({ ok: false, error: "not-found" }, 404);
