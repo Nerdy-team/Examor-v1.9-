@@ -133,7 +133,6 @@ export function HeaderEditor({ b, meta, totalPoints, onChange }: { b: HeaderBloc
     </Field>
   );
   const auto = !!b.fields.autoOutOf;
-  const mismatch = !auto && totalPoints > 0 && totalPoints !== b.fields.outOf;
 
   return (
     <>
@@ -168,11 +167,6 @@ export function HeaderEditor({ b, meta, totalPoints, onChange }: { b: HeaderBloc
           )}
         </Row>
         <Toggle checked={auto} onChange={(v) => set("autoOutOf", v)} label={t("Use the total of the questions ({n} pts)", { n: totalPoints })} />
-        {mismatch && (
-          <p role="status" className="rounded-[8px] bg-amber-50 px-2 py-1 text-xs leading-snug text-amber-800 ring-1 ring-amber-200">
-            {t("The questions add up to {total} pts, not {outOf}.", { total: totalPoints, outOf: b.fields.outOf })}
-          </p>
-        )}
       </Group>
     </>
   );

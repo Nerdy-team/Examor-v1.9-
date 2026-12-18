@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { formatMark } from "@/app/_lib/sheet/marks";
 import type { SheetChoice, SheetPaper, SheetTemplate } from "@/app/_lib/sheet/model";
 import { useT } from "@/app/_lib/uiLang";
 
@@ -67,7 +66,7 @@ const card = (on: boolean) =>
 
 // The window that makes the correction sheet: what it is made from (the questions with their answers, the whole exam with its answers, nothing) and the
 // paper it is written on (bordered like an official answer key, or free), and whether the marks of the questions go on it.
-export default function SheetWizard({ rebuild, questions, points, fullMark, initial, onMake, onClose }: Props) {
+export default function SheetWizard({ rebuild, questions, initial, onMake, onClose }: Props) {
   const t = useT();
   const [template, setTemplate] = useState<SheetTemplate>(initial?.template ?? "answers");
   // (no paper or marks choice any more: bordered, with the marks of the questions; a sheet made again keeps what it had)
@@ -98,7 +97,6 @@ export default function SheetWizard({ rebuild, questions, points, fullMark, init
     { id: "blank", title: t("An empty sheet"), hint: t("Start from nothing") },
   ];
   const fromExam = template !== "blank";
-  const mismatch = fromExam && marks && questions > 0 && Math.abs(points - fullMark) > 1e-6;
 
   // The arrow keys move between the ways of a group, as in any group of radio buttons (the one chosen is the one the Tab key stops at)
   const arrows = <V extends string>(e: KeyboardEvent<HTMLElement>, ids: V[], current: V, set: (v: V) => void) => {
@@ -161,11 +159,7 @@ export default function SheetWizard({ rebuild, questions, points, fullMark, init
             )}
           </section>
 
-          {mismatch && (
-            <p className="rounded-2xl bg-amber-50 px-4 py-3 text-[13px] text-amber-900" data-testid="wizard-mismatch">
-              {t("The questions add up to {points} pts and the exam is out of {out}.", { points: formatMark(points), out: formatMark(fullMark) })}
-            </p>
-          )}
+          {/* (no "the questions add up to … the exam is out of …" warning: it confused more than it helped) */}
           {fromExam && questions === 0 && <p className="rounded-2xl bg-amber-50 px-4 py-3 text-[13px] text-amber-900">{t("The exam has no questions yet: the sheet will only have its title.")}</p>}
           {rebuild && <p className="rounded-2xl bg-amber-50 px-4 py-3 text-[13px] text-amber-900">{t("Replaces the current sheet. Ctrl+Z brings it back.")}</p>}
         </div>

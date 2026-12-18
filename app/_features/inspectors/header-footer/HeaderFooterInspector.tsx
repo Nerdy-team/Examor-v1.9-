@@ -7,13 +7,16 @@ import { HeaderPicker, type HeaderPickItem } from "@/app/_components/HeaderPicke
 import { HeaderSketch } from "@/app/_components/HeaderSketch";
 import { HeaderThumb } from "@/app/_components/HeaderThumb";
 import { isColoredHeader } from "@/app/_components/inspector/ContentEditors";
-import { ChoiceGrid, NumberInput, SmallButton } from "@/app/_components/inspector/fields";
+import { ChoiceGrid, SmallButton } from "@/app/_components/inspector/fields";
 import { ColorGrid, FontSelect } from "@/app/_components/rich/FormatBar";
 import type { Ctx } from "@/app/_features/core/types";
 import { defaultHeaderFields } from "@/app/_lib/blocks";
 import { DEFAULT_FONT } from "@/app/_lib/fonts";
+import { writtenLang } from "@/app/_lib/blockLayout";
+import { translate } from "@/app/_lib/uiLang";
+import { exampleTexts } from "@/app/_lib/exampleTexts";
 import { pageMargins } from "@/app/_lib/onboarding/applyOnboarding";
-import { footerTemplates, headerTemplates } from "@/app/_lib/onboarding/headerFooterLibrary";
+import { footerTemplates, headerTemplates, withoutDefaultTexts } from "@/app/_lib/onboarding/headerFooterLibrary";
 import type { HeaderFooterTemplate } from "@/app/_lib/onboardingTypes";
 import { isRich, parseRich, plainText, serializeRich } from "@/app/_lib/richText";
 import { buildChrome, chromeConfig, chromeTemplate, globalChrome, withoutLineSizeData, type ChromeKind } from "@/app/_lib/pageChrome";
@@ -180,7 +183,8 @@ function ChromeSection({ ctx, kind, scope, index }: { ctx: Ctx; kind: ChromeKind
   const save = (c: HeaderFooterConfig, key?: string) => shell.setChrome(kind, c, global ? undefined : page?.id, key && `chrome-${kind}-${global ? "all" : page?.id}-${key}`);
   const change = (patch: Partial<HeaderFooterConfig>, key?: string) => save({ ...current, templateId: template.id, ...patch }, key);
   const setData = (key: string, value: string | undefined) => {
-    const data = { ...current.data };
+    // (a default text is never kept as a typed one: it follows the exam's language)
+    const data = withoutDefaultTexts({ ...current.data });
     if (value === undefined) delete data[key];
     else data[key] = value;
     change({ data }, key);
@@ -190,7 +194,8 @@ function ChromeSection({ ctx, kind, scope, index }: { ctx: Ctx; kind: ChromeKind
   // (in the language of the typed texts, as the page: an Arabic header typed on an exam set to French shows the Arabic ones)
   const defaults = defaultTexts(doc, index, kind, template.id, ctx.t, current.data);
   const texts = template.fields?.filter((f) => f.key !== "outOf") ?? [];
-  const graded = template.fields?.some((f) => f.key === "outOf");
+  // (an example exam's texts in the exam's language, as on the paper)
+  const typedTexts = exampleTexts(withoutDefaultTexts(current.data), writtenLang(doc));
   const colored = !!template.sketch && isColoredHeader(template.sketch);
   const id = (key: string) => `chrome-${kind}-${key}`;
   // The color: for the whole document it is the paper's theme color (every header follows it); a page can have its own.
@@ -207,18 +212,13 @@ function ChromeSection({ ctx, kind, scope, index }: { ctx: Ctx; kind: ChromeKind
       {current.enabled && (
       <div className="flex flex-col gap-2.5">
 
-        {colored && (
-          <div className="flex flex-col gap-1">
-            <span className="text-xs font-semibold text-muted">{t(global ? "Theme color" : "Color")}</span>
-            <ColorGrid value={current.data.accent || doc.meta.accent || undefined} autoLabel={t("Design's own")} onChange={setColor} />
-            {global && <p className="text-[11px] leading-snug text-faint">{t("Every header design is drawn in this color.")}</p>}
-          </div>
-        )}
 
         {kind === "footer" && <Preview ctx={ctx} kind={kind} index={index} config={{ ...current, enabled: true, templateId: template.id }} />}
 
         {texts.map((f) => {
-          const value = current.data[f.key];
+          // Only what the teacher typed is in the box; the default text shows there as a grey hint (it is on the paper), gone
+          // while the box is selected: typing replaces it, nothing to delete first, and an emptied box shows it again.
+          const value = typedTexts[f.key];
           // Words styled differently on the page: typed there only (a plain field would lose the styles).
           const mixed = !!value && parseRich(value).length > 1;
           return (
@@ -230,14 +230,24 @@ function ChromeSection({ ctx, kind, scope, index }: { ctx: Ctx; kind: ChromeKind
                 autoComplete="off"
                 disabled={!current.enabled || mixed}
                 title={mixed ? t("Some words are styled on the page: change this text there.") : undefined}
-                value={value !== undefined ? plainText(value) : (defaults[f.key] ?? "")}
-                placeholder={defaults[f.key]}
-                onChange={(e) => setData(f.key, restyled(value, e.target.value))}
-                className={`${inputCls} disabled:bg-subtle`}
+                value={value !== undefined ? plainText(value) : ""}
+                // (a text left empty before: empty on the paper too, no hint)
+                placeholder={value === "" ? "" : defaults[f.key]}
+                onChange={(e) => setData(f.key, e.target.value === "" ? undefined : restyled(value, e.target.value))}
+                className={`${inputCls} placeholder:text-ink/30 focus:placeholder:text-transparent disabled:bg-subtle`}
               />
             </label>
           );
         })}
+
+        {/* (the color after the texts: what matters most comes first) */}
+        {colored && (
+          <div className="flex flex-col gap-1">
+            <span className="text-xs font-semibold text-muted">{t(global ? "Theme color" : "Color")}</span>
+            <ColorGrid value={current.data.accent || doc.meta.accent || undefined} autoLabel={t("Design's own")} onChange={setColor} />
+            {global && <p className="text-[11px] leading-snug text-faint">{t("Every header design is drawn in this color.")}</p>}
+          </div>
+        )}
 
         {/* (the header's font settings, after its texts and folded: they came before the school and class fields) */}
         {template.sketch && (
@@ -275,7 +285,7 @@ function ChromeSection({ ctx, kind, scope, index }: { ctx: Ctx; kind: ChromeKind
           </MoreFold>
         )}
 
-        {graded && <GradedOutOf ctx={ctx} data={current.data} fallback={Number(defaults.outOf) || 20} onData={setData} />}
+        {/* (no "Graded out of" here: the points are set in the top bar) */}
         {!template.fields?.length && <p className="text-xs leading-snug text-faint">{t("Filled in automatically on every page.")}</p>}
       </div>
       )}
@@ -312,7 +322,7 @@ function ChromeStylePicker({ ctx, kind, scope, index, onPicked }: { ctx: Ctx; ki
           onChange={pick}
           options={[
             { value: NONE, label: t("None"), preview: <span className="text-[9px] text-slate-400">—</span> },
-            ...templates.map((tp) => ({ value: tp.id, label: t(tp.nameKey), preview: <TemplatePreview t={t} template={tp} accent={current.data.accent} /> })),
+            ...templates.map((tp) => ({ value: tp.id, label: t(tp.nameKey), preview: <TemplatePreview t={paperT(ctx.doc)} template={tp} accent={current.data.accent} /> })),
           ]}
         />
       )}
@@ -320,38 +330,9 @@ function ChromeStylePicker({ ctx, kind, scope, index, onPicked }: { ctx: Ctx; ki
   );
 }
 
-// The full mark of an exam header: a number, or the total of the questions (as in the header's properties).
-function GradedOutOf({ ctx, data, fallback, onData }: { ctx: Ctx; data: Record<string, string>; fallback: number; onData: (key: string, value: string | undefined) => void }) {
-  const t = ctx.t;
-  const total = ctx.shell.stats.points;
-  const auto = data.autoOutOf === "1";
-  const outOf = Number(data.outOf) >= 1 ? Math.round(Number(data.outOf)) : fallback;
-  const mismatch = !auto && total > 0 && total !== outOf;
-  return (
-    <div className="flex flex-col gap-1.5 border-t border-line pt-2.5">
-      <span className="text-xs font-semibold text-muted">{t("Graded out of")}</span>
-      <label className="flex items-center gap-2 text-xs text-ink">
-        <input type="checkbox" checked={auto} onChange={(e) => onData("autoOutOf", e.target.checked ? "1" : undefined)} className="accent-accent" />
-        {t("Use the total of the questions ({n} pts)", { n: total })}
-      </label>
-      {auto ? (
-        <p className="text-[11px] leading-snug text-faint">
-          {total > 0 ? t("The score follows the points of the questions.") : t("No points yet: /{n} is shown until you add questions.", { n: outOf })}
-        </p>
-      ) : (
-        <NumberInput value={outOf} min={1} max={100} onChange={(v) => onData("outOf", String(v))} />
-      )}
-      {mismatch && (
-        <p className="rounded-md bg-amber-50 px-2 py-1.5 text-xs leading-snug text-amber-800 ring-1 ring-amber-200">
-          {t("The questions add up to {total} pts, not {outOf}.", { total, outOf })}
-        </p>
-      )}
-    </div>
-  );
-}
-
 // The header designs shown first (the rest: "Show all styles").
-const MAIN_HEADERS = ["header.classic-school", "header.exam-standard", "header.exam-arabic-official", "header.exam-bac", "header.exam-basmala", "header.exam-primary-dz"];
+// (one in color among them: "Solid color band", in the exam's theme color)
+const MAIN_HEADERS = ["header.classic-school", "header.exam-standard", "header.color-band", "header.exam-arabic-official", "header.exam-bac", "header.exam-basmala", "header.exam-primary-dz"];
 
 // The header library: every design as a live picture of this exam's header (its texts, color, font and language), by family.
 function HeaderLibrary({ ctx, index, config, value, onChange }: { ctx: Ctx; index: number; config: HeaderFooterConfig; value: string; onChange: (id: string) => void }) {
@@ -370,7 +351,7 @@ function HeaderLibrary({ ctx, index, config, value, onChange }: { ctx: Ctx; inde
           value: tp.id,
           label: t(tp.nameKey),
           category: tp.category ?? "earlier",
-          preview: header ? <HeaderThumb block={header} meta={meta} /> : <TemplatePreview t={t} template={tp} accent={data.accent} />,
+          preview: header ? <HeaderThumb block={header} meta={meta} /> : <TemplatePreview t={paperT(doc)} template={tp} accent={data.accent} />,
         };
       }),
     ];
@@ -393,7 +374,10 @@ function HeaderLibrary({ ctx, index, config, value, onChange }: { ctx: Ctx; inde
   );
 }
 
-// A small picture of a template: the exam header style, or its text.
+// The words of the paper (the sample of a footer): in the exam's language, whatever the app's.
+const paperT = (doc: ExamDoc): Ctx["t"] => (text, vars) => translate(writtenLang(doc), text, vars);
+
+// A small picture of a template: the exam header style, or its text (in the exam's language).
 function TemplatePreview({ t, template, accent }: { t: Ctx["t"]; template: HeaderFooterTemplate; accent?: string }) {
   return template.sketch ? (
     <HeaderSketch style={template.sketch} accent={accent || undefined} />

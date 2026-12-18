@@ -240,6 +240,15 @@ export default function Editor({ start }: { start: Start }) {
     if (rightIdle) setBarOpen(RIGHT_PANEL, false);
   }
 
+  // Another block selected, however it was (a click, a block just added, Go to): the Look tab is its own, or none when it has no looks —
+  // never the one of the block selected before. (Adjusted while rendering. A design picked from the left panel with nothing newly selected
+  // keeps its Look tab.)
+  const [lookOf, setLookOf] = useState(selectedId);
+  if (selectedId !== lookOf) {
+    setLookOf(selectedId);
+    if (selectedId) setTemplatesFor(templatesForBlock(doc.blocks.find((b) => b.id === selectedId)));
+  }
+
   const heights = useMemo(() => blockHeights(doc), [doc]);
   const numbers = useMemo(() => questionNumbers(doc.blocks, doc.pages), [doc]);
   const drawnHeights = useMemo(() => screenHeights(doc, heights, selectedId), [doc, heights, selectedId]);
@@ -307,9 +316,8 @@ export default function Editor({ start }: { start: Start }) {
     showProps();
     const block = doc.blocks.find((x) => x.id === id);
     setActiveInspectorId(inspectorFor(block));
-    // (its own templates in the Templates tab, to change its look from there)
-    const templates = templatesForBlock(block);
-    if (templates) setTemplatesFor(templates);
+    // (its own templates in the Templates tab, to change its look from there; a block with none has no Look tab, not the last one's)
+    setTemplatesFor(templatesForBlock(block));
   };
 
   // An inspector feature (target: 'inspector') takes the Properties tab of the right panel, reopened if closed. Find and replace has
@@ -1249,6 +1257,7 @@ export default function Editor({ start }: { start: Start }) {
     selectBlock: (id) => {
       const block = doc.blocks.find((x) => x.id === id);
       exam.setSelectedId(id);
+      setTemplatesFor(templatesForBlock(block));
       if (block) exam.revealPage(block.layout.pageId);
     },
     copyBlock: clipboard.copyBlock,

@@ -37,7 +37,7 @@ const actionBtn =
 // The right panel while the correction sheet is shown and nothing is selected. Most used first: what the marks add up to, what needs a look (and
 // the button that fixes it), the look of the answers. Make it again is a button; delete is in the top bar. (The frame and the row buttons are not shown:
 // kept simple; `onChange` stays for the sheet's settings.)
-export default function SheetSettings({ sheet, scores, full, onGoTo, meta, report, fix, onMeta, onRemake }: {
+export default function SheetSettings({ sheet, scores, onGoTo, meta, report, fix, onMeta, onRemake }: {
   sheet: SheetConfig;
   scores: SheetScores;
   full: number;
@@ -54,7 +54,6 @@ export default function SheetSettings({ sheet, scores, full, onGoTo, meta, repor
   const t = useT();
   const linked = !!report?.linked;
   const fromExam = linked && report.template !== "blank";
-  const over = scores.total > full;
   const size = meta.answerSize ?? meta.fontSize ?? DEFAULT_SIZE;
   const fmt = (v: number) => formatMark(v, sheet.pad);
   const qs = (ns: number[]) => ns.map((n) => t("Q{n}", { n })).join(" + ");
@@ -132,8 +131,6 @@ export default function SheetSettings({ sheet, scores, full, onGoTo, meta, repor
       });
     }
   }
-
-  if (over) checks.unshift({ key: "over", text: t("The marks add up to more than the full mark!"), actions: [] });
 
   return (
     <div className="flex flex-col" data-testid="sheet-settings">

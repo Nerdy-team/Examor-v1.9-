@@ -1,6 +1,6 @@
 "use client";
 
-import { DECOR_ACCENT, DEFAULT_ACCENT, twoDigits } from "@/app/_lib/headingDesigns";
+import { DECOR_ACCENT, DEFAULT_ACCENT } from "@/app/_lib/headingDesigns";
 import { TITLED_COLOR } from "@/app/_lib/titledBox";
 import type { TextBlock } from "@/app/_lib/types";
 import { useT } from "@/app/_lib/uiLang";
@@ -41,20 +41,13 @@ export function BoxColorSwatches({ value, onChange }: { value: string | undefine
 }
 
 // The points of a Task title, a section of their own: shown on the paper or not, the total of its questions (Automatic) or a number
-// typed by the teacher (only what the title shows: the questions keep their points), with a warning when the two differ.
-export function TitlePoints({ b, total, lang, onChange }: { b: TextBlock; total: number; lang: "fr" | "ar"; onChange: (patch: Partial<TextBlock>, field: string) => void }) {
+// typed by the teacher (only what the title shows: the questions keep their points).
+export function TitlePoints({ b, onChange }: { b: TextBlock; total: number; lang: "fr" | "ar"; onChange: (patch: Partial<TextBlock>, field: string) => void }) {
   const t = useT();
-  const auto = b.points === undefined;
-  const value = b.points ?? total;
   return (
     <Group title={t("Points")} label={t("Points")}>
       {/* (the number itself is set in the top bar, which turns into the selected title's points) */}
       <Toggle checked={!!b.showPoints} onChange={(on) => onChange({ showPoints: on || undefined }, "showPoints")} label={t("Show on the paper")} />
-      {!auto && value !== total && (
-        <p data-testid="points-mismatch" className="rounded-[8px] bg-amber-50 px-2 py-1.5 text-[11px] leading-snug text-amber-800">
-          {t("The questions under this title add up to {n}.", { n: twoDigits(total, lang) })}
-        </p>
-      )}
     </Group>
   );
 }

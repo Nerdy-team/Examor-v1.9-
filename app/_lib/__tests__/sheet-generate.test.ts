@@ -50,9 +50,9 @@ describe("the model answer of each question", () => {
   const ans = (q: QuestionBlock, n = 1, lang: "fr" | "ar" = "fr") => answerParts(q, n, lang).map((p) => plainText(p.text));
 
   it("names the correct option of a multiple choice question, or each of several", () => {
-    expect(ans(mcq(0, 1, 1) as QuestionBlock, 3)).toEqual(["3) B : Paris"]);
+    expect(ans(mcq(0, 1, 1) as QuestionBlock, 3)).toEqual(["3) b : Paris"]);
     const several = { ...(mcq(0) as QuestionBlock), multi: true, corrects: [0, 2] } as QuestionBlock;
-    expect(ans(several)).toEqual(["1) A : Lyon ; C : Nice"]);
+    expect(ans(several)).toEqual(["1) a : Lyon ; c : Nice"]);
   });
 
   it("gives the answer of each statement of a true / false question, and the correction of a false one", () => {

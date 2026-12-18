@@ -27,8 +27,8 @@ const MAIN_NUMBERINGS: McqNumbering[] = ["letters", "number"];
 // The numberings offered in each language (the exam's own letters first).
 const NUMBERINGS: Record<"fr" | "ar", { numbering: McqNumbering; label: string }[]> = {
   fr: [
-    { numbering: "letters", label: "Capital letters" },
-    { numbering: "lower", label: "Small letters" },
+    // (no capital letters: small ones say the same with less)
+    { numbering: "letters", label: "Small letters" },
     { numbering: "number", label: "Numbers" },
     { numbering: "roman", label: "Roman numerals" },
     { numbering: "bullet", label: "Bullets" },
@@ -38,7 +38,6 @@ const NUMBERINGS: Record<"fr" | "ar", { numbering: McqNumbering; label: string }
   ar: [
     { numbering: "letters", label: "Arabic letters" },
     { numbering: "number", label: "Numbers" },
-    { numbering: "upper", label: "Capital letters" },
     { numbering: "lower", label: "Small letters" },
     { numbering: "bullet", label: "Bullets" },
     { numbering: "dash", label: "Dashes" },

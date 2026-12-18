@@ -143,7 +143,7 @@ describe("header designs", () => {
     expect(fr).toEqual(expect.arrayContaining(["République Algérienne Démocratique et Populaire", "Ministère de l'Éducation Nationale"]));
   });
 
-  it("draws an Arabic header typed on an exam set to French in Arabic (and the other way round)", () => {
+  it("draws an Arabic header typed on an exam set to French in Arabic (an exam in Arabic always has an Arabic header)", () => {
     const data = { republic: "الجمهورية الجزائرية الديمقراطية الشعبية", school: "ابتدائية المجاهد", title: "اختبار الفصل الأول في مادة اللغة العربية" };
     for (const id of ["header.algerian", "header.exam-arabic-official"]) {
       const h = buildChrome(doc("fr"), 0, "header", t, { enabled: true, templateId: id, data }).find((b): b is HeaderBlock => b.type === "header")!;
@@ -153,7 +153,10 @@ describe("header designs", () => {
       expect(h.fields.subject, id).toBe("الرياضيات");
     }
     const fr = buildChrome(doc("ar"), 0, "header", t, { enabled: true, templateId: "header.algerian", data: { school: "Lycée Ibn Khaldoun", title: "Composition du premier trimestre" } }).find((b): b is HeaderBlock => b.type === "header")!;
-    expect(fr.lang).toBe("fr");
+    // (a French school name on an Arabic exam: kept as typed, the rest of the header in Arabic)
+    expect(fr.lang).toBeUndefined();
+    expect(fr.fields.school).toBe("Lycée Ibn Khaldoun");
+    expect(fr.fields.level).toBe("السنة الثالثة ثانوي");
     // nothing typed: the design's own language (Arabic for the Algerian ones), else the exam's
     expect(headerOf(doc("fr"), "exam-bac").lang).toBe("ar");
     expect(headerOf(doc("fr"), "classic-ruled-band").lang).toBeUndefined();
