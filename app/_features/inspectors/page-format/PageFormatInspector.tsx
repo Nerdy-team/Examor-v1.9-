@@ -69,7 +69,6 @@ export default function PageFormatInspector({ ctx }: { ctx: Ctx }) {
   if (!page) return null;
   return (
     <div className="flex flex-col">
-      <p className="mb-2 text-xs text-muted">{t("Paper and orientation of page {n} only.", { n: index + 1 })}</p>
 
       <Heading>{t("Orientation")}</Heading>
       <div role="group" aria-label={t("Orientation")} className="mb-3 grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
@@ -103,9 +102,6 @@ export default function PageFormatInspector({ ctx }: { ctx: Ctx }) {
               <Sheet width={s.width} height={s.height} on={on} />
               <span className="flex min-w-0 flex-col leading-tight">
                 <span className="font-semibold">{STANDARD_SIZES[size].name}</span>
-                <span className={`truncate text-[11px] tabular-nums ${on ? "text-accent" : "text-faint"}`}>
-                  {Math.round(s.width)} × {Math.round(s.height)} mm
-                </span>
               </span>
             </button>
           );
@@ -114,9 +110,6 @@ export default function PageFormatInspector({ ctx }: { ctx: Ctx }) {
           <Sheet width={mm.width} height={mm.height} on={format.size === "custom"} dashed />
           <span className="flex min-w-0 flex-col leading-tight">
             <span className="font-semibold">{t("Custom")}</span>
-            <span className={`truncate text-[11px] tabular-nums ${format.size === "custom" ? "text-accent" : "text-faint"}`}>
-              {format.size === "custom" ? `${Math.round(mm.width)} × ${Math.round(mm.height)} mm` : "…"}
-            </span>
           </span>
         </button>
       </div>
@@ -155,9 +148,6 @@ export default function PageFormatInspector({ ctx }: { ctx: Ctx }) {
         </div>
       )}
 
-      <p className="mt-2 text-xs leading-snug text-faint">
-        {t("Custom: from {min} to {max} mm. Blocks stay where they are.", { min: MIN_PAGE_MM, max: MAX_PAGE_MM })}
-      </p>
     </div>
   );
 }

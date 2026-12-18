@@ -40,6 +40,8 @@ export default function GroupRenderer({ group, ctx }: { group: Group; ctx: Ctx }
           checked: f.checked?.(ctx),
           separator: f.separatorBefore,
           heading: f.heading ? ctx.t(f.heading) : undefined,
+          submenu: f.submenu ? ctx.t(f.submenu) : undefined,
+          switch: f.switch,
           onClick: () => void f.run?.(ctx),
         }))}
       />

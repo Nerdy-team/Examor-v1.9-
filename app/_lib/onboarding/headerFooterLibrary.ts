@@ -6,6 +6,7 @@ import { createBlock, defaultHeaderFields } from "../blocks";
 import { decodeStyle, isRich, parseRich, plainText, serializeRich } from "../richText";
 import { mmToPx } from "../a4";
 import { HEADER_DESIGNS, designDefaults, type HeaderDesign } from "../headerDesigns";
+import { exampleTexts, isExampleText } from "../exampleTexts";
 import type { Block, BlockFont, ExamMeta, HeaderFields, HeaderStyle, Lang, PageMargins, TextAlign, TextStyle } from "../types";
 import type { HeaderFooterBuildCtx, HeaderFooterField, HeaderFooterTemplate } from "../onboardingTypes";
 
@@ -100,13 +101,37 @@ export function typedLang(data: Record<string, string>, lang: Lang): Lang {
   return arabic > latin ? "ar" : latin > arabic ? "fr" : lang;
 }
 
+// The default texts of every header, in both languages (where each template gets its own: `styled`, `designed`).
+const DEFAULT_SOURCES: ((lang: Lang) => Partial<HeaderFields>)[] = [];
+let defaultsByKey: Map<string, Set<string>> | undefined;
+function defaultTextSets() {
+  if (defaultsByKey) return defaultsByKey;
+  const m = new Map<string, Set<string>>();
+  for (const lang of ["fr", "ar"] as Lang[])
+    for (const source of [defaultHeaderFields, ...DEFAULT_SOURCES])
+      for (const [k, v] of Object.entries(source(lang))) if (typeof v === "string" && v.trim()) (m.get(k) ?? m.set(k, new Set()).get(k)!).add(v.trim());
+  return (defaultsByKey = m);
+}
+
+// A header's settings without the texts that are only a default (of any language or header): a default kept as if it was typed
+// would never follow the exam's language (older files and the headers of templates kept every text, the defaults included).
+export function withoutDefaultTexts(data: Record<string, string>): Record<string, string> {
+  const sets = defaultTextSets();
+  // (a text of the example exams is kept: "1 heure" there becomes "ساعة واحدة" in Arabic, not the default "ساعتان")
+  const out = Object.fromEntries(Object.entries(data).filter(([k, v]) => isExampleText(plainText(v)) || !sets.get(k)?.has(plainText(v).trim())));
+  return Object.keys(out).length === Object.keys(data).length ? data : out;
+}
+
 // The exam header block, at height `y` of the printable area, from one edge of the paper to the other:
 // its bands and rules reach the edges, its texts stay at the margins (`inset`).
 // `data["align.<field>"]`: the alignment chosen for one of its texts.
-function examHeader(exam: HeaderFooterBuildCtx, style: HeaderStyle, y: number, defaults?: (lang: Lang) => Partial<HeaderFields>, own?: Lang): Block {
+function examHeader(given: HeaderFooterBuildCtx, style: HeaderStyle, y: number, defaults?: (lang: Lang) => Partial<HeaderFields>, own?: Lang): Block {
+  // (the texts of an example exam in the exam's language: they decide the header's language below)
+  const exam = { ...given, data: exampleTexts(withoutDefaultTexts(given.data), given.lang) };
   // (its words, defaults and direction follow the language of its texts; nothing typed: its own language (an Algerian header is
-  // Arabic), else the exam's)
-  const lang = typedLang(exam.data, own ?? exam.lang);
+  // Arabic), else the exam's. An exam in Arabic always gets an Arabic header: a school name typed in Latin letters stays as typed,
+  // the rest is Arabic)
+  const lang = exam.lang === "ar" ? "ar" : typedLang(exam.data, own ?? exam.lang);
   const c = lang === exam.lang ? exam : { ...exam, lang };
   const accent = c.data.accent?.trim();
   const family = c.data.fontFamily?.trim();
@@ -163,7 +188,7 @@ function footerLine(c: HeaderFooterBuildCtx, id: string, text: string, opts: { f
 const rule = (c: HeaderFooterBuildCtx) => "─".repeat(Math.floor(contentWidth(c) / 8.6));
 
 // A header made of one exam header block of `style` (`defaults`: its own default texts).
-const styled = (id: string, nameKey: string, style: HeaderStyle, defaults?: (lang: Lang) => Partial<HeaderFields>, own?: Lang): HeaderFooterTemplate => ({
+const styled = (id: string, nameKey: string, style: HeaderStyle, defaults?: (lang: Lang) => Partial<HeaderFields>, own?: Lang): HeaderFooterTemplate => (defaults && DEFAULT_SOURCES.push(defaults), {
   id,
   kind: "header",
   nameKey,
@@ -187,6 +212,7 @@ const EXTRA_FIELDS: Record<string, HeaderFooterField> = {
 // A design of the header library (headerDesigns.ts). Its top lines (motto, republic, authority) come first in the panel.
 const TOP: string[] = ["motto", "republic", "authority"];
 const designed = (design: HeaderDesign): HeaderFooterTemplate => {
+  DEFAULT_SOURCES.push((lang) => designDefaults(design.id, lang));
   const style = design.id as HeaderStyle;
   const id = `header.${design.id}`;
   const extra = design.extra ?? [];
@@ -290,7 +316,7 @@ export const footerTemplates: HeaderFooterTemplate[] = [
     build: (c) => [footerLine(c, "footer.signature-line", typed(c, "text", c.t("Name: ____________   Score: ____ / 20")), { field: "text" })],
   },
   centered("footer.good-luck", "Good luck", "Good luck!", (c) => (c.lang === "ar" ? "بالتوفيق والنجاح" : "Bon courage !"), { editable: true }),
-  centered("footer.title-page", "Exam name and page", "Exam — 1/2", (c) => `${c.examTitle}  —  ${c.pageIndex + 1}/${c.pageCount}`, { countsPages: true }),
+  centered("footer.title-page", "Exam name and page", "Exam — 1/2", (c) => `${c.examTitle ? `${c.examTitle}  —  ` : ""}${c.pageIndex + 1}/${c.pageCount}`, { countsPages: true }),
   centered(
     "footer.turn-over",
     "“Turn over” on every page but the last",

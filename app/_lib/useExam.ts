@@ -21,6 +21,7 @@ import {
   pageChromeBlocks,
   setChrome as setPageChrome,
   stretchHeaders,
+  refreshChrome,
   syncChrome,
   type ChromeKind,
 } from "./pageChrome";
@@ -97,7 +98,8 @@ export function equationPatch(b: EquationBlock, r: RenderedEquation): BlockPatch
 
 // A document just read (a file, the autosave, a template): exam headers that are plain blocks become their page's header settings (see
 // adoptHeaders), and the settings of its correction sheet that an older version lacks get their usual value.
-const prepare = (d: ExamDoc) => readCorrection(adoptHeaders(d));
+// (its headers and footers written again as it is opened: see refreshChrome)
+const prepare = (d: ExamDoc) => readCorrection(refreshChrome(adoptHeaders(d)));
 
 // All exam data + every action that changes it (with undo/redo and autosave). The history holds the whole file (the exam and its correction sheet);
 // the editor works on one of them at a time (`part`): `doc` is that one, as an ordinary document, and every action changes it.
@@ -654,7 +656,12 @@ export function useExam(initial: ExamDoc, t?: T) {
   );
 
   const setMeta = useCallback(
-    (patch: Partial<ExamMeta>, key?: string) => commit((d) => ({ ...d, meta: { ...d.meta, ...patch } }), { key }),
+    (patch: Partial<ExamMeta>, key?: string) =>
+      commit((d) => {
+        const next = { ...d, meta: { ...d.meta, ...patch } };
+        // (the exam's language changed: its headers and footers are written again in it)
+        return patch.lang && patch.lang !== d.meta.lang && tRef.current ? syncChrome(d, next, tRef.current) : next;
+      }, { key }),
     [commit],
   );
 

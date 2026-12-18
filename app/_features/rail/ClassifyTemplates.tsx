@@ -5,7 +5,7 @@ import type { Ctx } from "@/app/_features/core/types";
 import { classifyLook } from "@/app/_lib/classifyLooks";
 import type { ToolAction } from "@/app/_lib/tools";
 import type { ClassifyBlock, ClassifyLook } from "@/app/_lib/types";
-import { QuestionStyleSection, TemplateCard } from "./QuestionStyleTemplates";
+import { QuestionStyleSection, TemplateCard, placeFromTemplates } from "./QuestionStyleTemplates";
 
 // The table first (the default), then the other ways of sorting.
 const LOOKS: { look: ClassifyLook; label: string }[] = [
@@ -20,8 +20,8 @@ const LOOKS: { look: ClassifyLook; label: string }[] = [
 const lookPatch = (look: ClassifyLook): Partial<ClassifyBlock> => ({ look: look === "table" ? undefined : look });
 const action = (look: ClassifyLook): ToolAction => (look === "table" ? { kind: "block", type: "classify" } : { kind: "block", type: "classify", preset: lookPatch(look) });
 
-// The Templates tab of Sort into groups: its style (a titled box or none), then its answer styles. With one selected on the page, a look
-// changes it (its categories and words stay); else it puts a new one on the page. Either way the panel turns to Properties.
+// The Templates tab of Sort into groups: its frame (a titled box or none), then its answer styles. With one selected on the page, a look
+// changes it (its categories and words stay); else it puts a new one on the page. Either way the panel stays on Templates.
 export function ClassifyTemplates({ ctx }: { ctx: Ctx }) {
   const { t, shell, doc } = ctx;
   const lang = doc.meta.lang;
@@ -31,14 +31,13 @@ export function ClassifyTemplates({ ctx }: { ctx: Ctx }) {
   const pick = (look: ClassifyLook) => {
     if (target) {
       shell.updateBlock(target.id, lookPatch(look), "look");
-      ctx.closeInspector();
-      shell.setRightTab("properties");
-    } else shell.runTool(action(look));
+      ctx.closeInspector(); // (one opened from the left panel, Page format…: Properties shows this block again)
+    } else placeFromTemplates(ctx, action(look));
   };
   return (
     <div className="flex flex-col gap-3" data-classify-templates="">
       <QuestionStyleSection ctx={ctx} type="classify" />
-      <h3 className="mt-2 px-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted">{t("Answer style")}</h3>
+      <hr aria-hidden className="my-1 border-line" />
       <div className="flex flex-col gap-2.5">
         {LOOKS.map(({ look, label }) => (
           <TemplateCard key={look} ctx={ctx} name={t(label)} on={current === look} target={!!target} data={{ "data-classify-look": look }} drag={action(look)} onPick={() => pick(look)}>

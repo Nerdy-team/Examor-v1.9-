@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, X } from "lucide-react";
+import { ChevronDown, Search, X } from "lucide-react";
 import { useState } from "react";
 import { ShapeGallery } from "@/app/_components/shapes/ShapeGallery";
 import { SlotTarget } from "@/app/_components/slots";
@@ -39,7 +39,7 @@ function Dock({ ctx, item }: { ctx: Ctx; item: RailItem }) {
       {item.view === "correction" ? (
         // (the correction sheet: its stickers, then its settings; nothing to search)
         <div data-dock-correction="" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3.5 pt-3.5 pb-3">
-          <h2 className="px-0.5 text-[15px] font-semibold tracking-[-0.015em] text-ink">{title}</h2>
+          {/* (no "Answer key" title: the tab on its left says it) */}
           <div className="rounded-[6px] bg-surface">
             <FeatureRenderer feature={stickersPanel} ctx={ctx} />
           </div>
@@ -111,7 +111,12 @@ function Dock({ ctx, item }: { ctx: Ctx; item: RailItem }) {
 function Rows({ ctx, options, q }: { ctx: Ctx; options: Option[]; q: string }) {
   const { t } = ctx;
   const shown = options
-    .map((o) => ({ o, features: [...o.features].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).filter((f) => (q ? f.kind === "tool" || f.target === "inspector" ? matches(f, ctx, q) : false : true)) }))
+    .map((o) => {
+      const sorted = [...o.features].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+      // (a search also finds the kinds folded under a row, each as a row of its own)
+      const pool = q ? sorted.flatMap((f) => [f, ...(f.subTools ?? [])]) : sorted;
+      return { o, features: pool.filter((f) => (q ? (f.kind === "tool" || f.target === "inspector" ? matches(f, ctx, q) : false) : true)) };
+    })
     .filter((x) => x.features.length);
   if (q && !shown.length) return <p className="px-2 py-2 text-xs text-faint">{t("Nothing matches “{q}”.", { q })}</p>;
   return (
@@ -121,12 +126,45 @@ function Rows({ ctx, options, q }: { ctx: Ctx; options: Option[]; q: string }) {
         return (
           <section key={o.id} aria-label={label ?? undefined} className="flex flex-col gap-0.5">
             {label && <h3 className="px-2 pt-1.5 pb-0.5 text-xs font-semibold text-muted">{label}</h3>}
-            {features.map((f) => (
-              <DockRow key={f.id} feature={f} ctx={ctx} />
-            ))}
+            {features.map((f) => (q || !f.subTools?.length ? <DockRow key={f.id} feature={f} ctx={ctx} /> : <FoldRow key={f.id} feature={f} ctx={ctx} />))}
           </section>
         );
       })}
+    </div>
+  );
+}
+
+// A tool with other kinds folded under it (Table → Free table, Table Studio): its row, an arrow beside it, and its kinds sliding
+// open under it when the arrow is pressed.
+function FoldRow({ feature, ctx }: { feature: Feature; ctx: Ctx }) {
+  const { t } = ctx;
+  const [open, setOpen] = useState(false);
+  const label = resolveLabel(feature.label, t);
+  return (
+    <div>
+      <div className="flex items-center gap-1">
+        <div className="min-w-0 flex-1">
+          <DockRow feature={feature} ctx={ctx} />
+        </div>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          aria-label={open ? t("Hide the other kinds of {label}", { label }) : t("Show the other kinds of {label}", { label })}
+          title={open ? t("Hide the other kinds of {label}", { label }) : t("Show the other kinds of {label}", { label })}
+          className="grid size-9 shrink-0 place-items-center rounded-[9px] text-muted transition-colors outline-none hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <ChevronDown size={16} strokeWidth={2} aria-hidden className={`transition-transform duration-200 ease-out motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
+        </button>
+      </div>
+      {/* (grid rows 0fr → 1fr: the kinds slide open at their own height) */}
+      <div className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
+        <div className="flex flex-col gap-0.5 overflow-hidden ps-5" inert={!open}>
+          {feature.subTools!.map((f) => (
+            <DockRow key={f.id} feature={f} ctx={ctx} />
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,12 +1,11 @@
 "use client";
 
-import { Row, Stepper, inputCls } from "@/app/_components/inspector/fields";
-import { FontSelect } from "@/app/_components/rich/FormatBar";
+import { Row, Stepper } from "@/app/_components/inspector/fields";
 import type { Feature } from "@/app/_features/core/types";
 import { DEFAULT_SIZE } from "@/app/_lib/blockLayout";
-import { DEFAULT_FONT } from "@/app/_lib/fonts";
 
-// Page panel → Paper font: the exam's font and the size of its question texts (they were in the default properties).
+// Page panel → Text size: the size of the exam's question texts. (No font list here: the exam keeps its font; it is still chosen per text
+// in the text bar.)
 export const paperFontField: Feature = {
   id: "field.paper-font",
   kind: "field",
@@ -15,7 +14,6 @@ export const paperFontField: Feature = {
     const { t, doc, shell } = ctx;
     return (
       <div data-testid="paper-font" className="mx-1 flex flex-col gap-1.5 rounded-[10px] bg-surface p-2 ring-1 ring-line">
-        <FontSelect value={doc.meta.fontFamily} onChange={(fontFamily) => shell.setMeta({ fontFamily })} defaultLabel={DEFAULT_FONT} className={inputCls} />
         <Row label={t("Question text size")}>
           <Stepper value={doc.meta.fontSize ?? DEFAULT_SIZE} min={9} max={24} onChange={(fontSize) => shell.setMeta({ fontSize }, "fontSize")} />
         </Row>

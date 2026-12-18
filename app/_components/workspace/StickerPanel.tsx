@@ -24,7 +24,7 @@ const same = (a: ToolAction | null, b: ToolAction) => !!a && JSON.stringify(a) =
 // off again with its tiny ×; the usual ones stay), then the line that cuts the rows, ✓ and ✗ (the total of each row is made with the sheet: see generate.ts
 // stickersFor). One is chosen, then each click on the page puts it there (the Stamp tool stays in hand: a barème is many marks); it can also be
 // dragged onto the page. A sticker on the page can be clicked even then, to move it or delete it.
-export default function StickerPanel({ stamp, onPick, pad, auto, onAuto }: {
+export default function StickerPanel({ stamp, onPick, pad }: {
   stamp: ToolAction | null;
   onPick: (action: ToolAction | null) => void;
   pad: boolean;
@@ -143,9 +143,10 @@ export default function StickerPanel({ stamp, onPick, pad, auto, onAuto }: {
 
   return (
     <section aria-label={t("Stickers")} className="rounded-[6px] border border-line" data-testid="sticker-panel">
-      <h3 className="flex h-7 items-center px-2 text-xs font-semibold text-ink">{t("Stickers")}</h3>
+      <h3 className="flex h-7 items-center px-2 text-xs font-semibold text-ink">{t("Marks")}</h3>
+      <p className="px-2 pb-1.5 text-xs leading-snug text-muted">{t("Click a mark, then click on the page.")}</p>
       <div className="flex flex-col gap-1.5 px-1.5 pb-1.5">
-        <div className="grid grid-cols-4 gap-1" role="group" aria-label={t("Marks")} data-testid="sticker-library">
+        <div className="grid grid-cols-3 gap-1" role="group" aria-label={t("Marks")} data-testid="sticker-library">
           {COMMON_MARKS.map(fixedChip)}
           {added.map(addedChip)}
           {add}
@@ -155,18 +156,7 @@ export default function StickerPanel({ stamp, onPick, pad, auto, onAuto }: {
           {chip(line, "―", t("Line"))}
           {SIGNS.map(fixedChip)}
         </div>
-        <div className="h-px bg-line" />
-        <label className="flex h-7 cursor-pointer items-center justify-between gap-2 px-0.5 text-xs text-ink">
-          {t("Automatic totals")}
-          <input
-            type="checkbox"
-            role="switch"
-            checked={auto}
-            data-testid="auto-totals"
-            onChange={(e) => onAuto(e.target.checked)}
-            className="relative h-4 w-7 shrink-0 cursor-pointer appearance-none rounded-full bg-muted/40 transition-colors outline-none before:absolute before:top-0.5 before:left-0.5 before:size-3 before:rounded-full before:bg-[#fff] before:shadow-sm before:transition-transform before:content-[''] checked:bg-emerald-600 checked:before:translate-x-3 focus-visible:ring-2 focus-visible:ring-accent rtl:before:right-0.5 rtl:before:left-auto rtl:checked:before:-translate-x-3"
-          />
-        </label>
+        {/* (no "Automatic totals" switch: the totals stay automatic) */}
       </div>
     </section>
   );

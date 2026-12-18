@@ -5,7 +5,7 @@ import type { Ctx } from "@/app/_features/core/types";
 import { matchLook } from "@/app/_lib/match";
 import type { ToolAction } from "@/app/_lib/tools";
 import type { MatchBlock, MatchLook } from "@/app/_lib/types";
-import { QuestionStyleSection, TemplateCard } from "./QuestionStyleTemplates";
+import { QuestionStyleSection, TemplateCard, placeFromTemplates } from "./QuestionStyleTemplates";
 
 // Lines between dots first (the default), then the looks where the student writes or ticks the letters.
 const LOOKS: { look: MatchLook; label: string }[] = [
@@ -20,8 +20,8 @@ const LOOKS: { look: MatchLook; label: string }[] = [
 const lookPatch = (look: MatchLook): Partial<MatchBlock> => ({ look: look === "dots" ? undefined : look });
 const action = (look: MatchLook): ToolAction => (look === "dots" ? { kind: "block", type: "match" } : { kind: "block", type: "match", preset: lookPatch(look) });
 
-// The Templates tab of Matching: its style (a titled box or none), then its answer styles. With a matching question selected on the page,
-// a look changes it (its items and links stay); else it puts a new one on the page. Either way the panel turns to Properties.
+// The Templates tab of Matching: its frame (a titled box or none), then its answer styles. With a matching question selected on the page,
+// a look changes it (its items and links stay); else it puts a new one on the page. Either way the panel stays on Templates.
 export function MatchTemplates({ ctx }: { ctx: Ctx }) {
   const { t, shell, doc } = ctx;
   const lang = doc.meta.lang;
@@ -31,14 +31,13 @@ export function MatchTemplates({ ctx }: { ctx: Ctx }) {
   const pick = (look: MatchLook) => {
     if (target) {
       shell.updateBlock(target.id, lookPatch(look), "look");
-      ctx.closeInspector();
-      shell.setRightTab("properties");
-    } else shell.runTool(action(look));
+      ctx.closeInspector(); // (one opened from the left panel, Page format…: Properties shows this block again)
+    } else placeFromTemplates(ctx, action(look));
   };
   return (
     <div className="flex flex-col gap-3" data-match-templates="">
       <QuestionStyleSection ctx={ctx} type="match" />
-      <h3 className="mt-2 px-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted">{t("Answer style")}</h3>
+      <hr aria-hidden className="my-1 border-line" />
       <div className="flex flex-col gap-2.5">
         {LOOKS.map(({ look, label }) => (
           <TemplateCard key={look} ctx={ctx} name={t(label)} on={current === look} target={!!target} data={{ "data-match-look": look }} drag={action(look)} onPick={() => pick(look)}>

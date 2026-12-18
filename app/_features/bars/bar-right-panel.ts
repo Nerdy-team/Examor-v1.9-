@@ -10,7 +10,7 @@ export const rightPanelBar: Bar = {
   position: "right",
   order: 30,
   collapse: {
-    width: 288,
+    width: 320, // (wide enough for the names of the designs and sizes not to be cut)
     minWidth: 240,
     maxWidth: 640,
     label: "Properties panel",

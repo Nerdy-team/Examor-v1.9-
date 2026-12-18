@@ -1,6 +1,6 @@
 "use client";
 
-import { Check } from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 export interface MenuItem {
@@ -9,12 +9,31 @@ export interface MenuItem {
   checked?: boolean;
   separator?: boolean; // line above this item
   heading?: string; // small section title above this item
+  // Items with the same `submenu` fold into one row with that name; a click on the row opens them under it (the row shows the
+  // checked one's name, e.g. "Language · English").
+  submenu?: string;
+  switch?: boolean; // drawn as an on/off switch (from `checked`) instead of a check mark
   onClick: () => void;
+}
+
+type Row = { kind: "item"; item: MenuItem } | { kind: "fold"; name: string; items: MenuItem[] };
+
+// Consecutive items that share a `submenu` become one fold.
+function rowsOf(items: MenuItem[]): Row[] {
+  const rows: Row[] = [];
+  for (const it of items) {
+    const last = rows[rows.length - 1];
+    if (it.submenu && last?.kind === "fold" && last.name === it.submenu) last.items.push(it);
+    else if (it.submenu) rows.push({ kind: "fold", name: it.submenu, items: [it] });
+    else rows.push({ kind: "item", item: it });
+  }
+  return rows;
 }
 
 // A button that opens a small dropdown list. Used by menu groups.
 export default function Dropdown({ trigger, items, alignEnd, className }: { trigger: ReactNode; items: MenuItem[]; alignEnd?: boolean; className?: string }) {
   const [open, setOpen] = useState(false);
+  const [unfolded, setUnfolded] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -54,7 +73,10 @@ export default function Dropdown({ trigger, items, alignEnd, className }: { trig
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          setOpen(!open);
+          setUnfolded(null);
+        }}
         onKeyDown={(e) => {
           if (open || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
           e.preventDefault();
@@ -71,27 +93,72 @@ export default function Dropdown({ trigger, items, alignEnd, className }: { trig
           role="menu"
           className={`ui-menu absolute top-full z-50 mt-1.5 w-max min-w-52 max-w-72 rounded-[12px] p-1 text-ink ${alignEnd ? "end-0 origin-top-right" : "start-0 origin-top-left"}`}
         >
-          {items.map((it) => (
-            <div key={it.label}>
-              {it.separator && <div className="mx-2 my-1 h-px bg-line" />}
-              {it.heading && <p className="px-2 pt-1.5 pb-0.5 text-[11px] font-semibold text-faint">{it.heading}</p>}
-              <button
-                type="button"
-                role={it.checked === undefined ? "menuitem" : "menuitemcheckbox"}
-                aria-checked={it.checked}
-                onClick={() => {
-                  setOpen(false);
-                  it.onClick();
-                }}
-                className={`group/item flex h-7 w-full items-center justify-between gap-3 rounded-[7px] px-2 text-start text-xs outline-none hover:bg-accent hover:text-white focus-visible:bg-accent focus-visible:text-white ${it.checked ? "font-semibold" : ""}`}
-              >
-                {it.label}
-                {it.checked ? <Check size={12} strokeWidth={2.5} aria-hidden className="text-accent group-hover/item:text-white group-focus-visible/item:text-white" /> : it.hint && <span className="text-xs text-faint group-hover/item:text-white/75 group-focus-visible/item:text-white/75" dir="ltr">{it.hint}</span>}
-              </button>
-            </div>
-          ))}
+          {rowsOf(items).map((row) => {
+            if (row.kind === "item") return <MenuRow key={row.item.label} it={row.item} close={() => setOpen(false)} />;
+            const first = row.items[0];
+            const isOpen = unfolded === row.name;
+            const current = row.items.find((i) => i.checked)?.label;
+            return (
+              <div key={row.name}>
+                {first.separator && <div className="mx-2 my-1 h-px bg-line" />}
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-expanded={isOpen}
+                  onClick={() => setUnfolded(isOpen ? null : row.name)}
+                  className="group/item flex h-9 w-full items-center justify-between gap-3 rounded-[7px] px-2.5 text-start text-sm outline-none hover:bg-hover focus-visible:bg-hover"
+                >
+                  <span>{row.name}</span>
+                  <span className="flex items-center gap-1.5 text-xs text-muted">
+                    {current}
+                    <ChevronRight size={14} aria-hidden className={`transition-transform duration-200 motion-reduce:transition-none ${isOpen ? "rotate-90" : ""}`} />
+                  </span>
+                </button>
+                {/* (grid rows 0fr → 1fr: the items slide open at their own height) */}
+                <div className={`grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none ${isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
+                  <div className="overflow-hidden ps-3" inert={!isOpen}>
+                    {row.items.map((it) => (
+                      <MenuRow key={it.label} it={{ ...it, separator: false, heading: undefined }} close={() => setOpen(false)} />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
+    </div>
+  );
+}
+
+// One line of the menu: a command, a check mark choice, or an on/off switch.
+function MenuRow({ it, close }: { it: MenuItem; close: () => void }) {
+  return (
+    <div>
+      {it.separator && <div className="mx-2 my-1 h-px bg-line" />}
+      {it.heading && <p className="px-2.5 pt-1.5 pb-0.5 text-xs font-semibold text-faint">{it.heading}</p>}
+      <button
+        type="button"
+        role={it.switch ? "menuitemcheckbox" : it.checked === undefined ? "menuitem" : "menuitemradio"}
+        aria-checked={it.checked}
+        onClick={() => {
+          // (a switch stays in the menu, so its change is seen)
+          if (!it.switch) close();
+          it.onClick();
+        }}
+        className={`group/item flex h-9 w-full items-center justify-between gap-3 rounded-[7px] px-2.5 text-start text-sm outline-none hover:bg-accent hover:text-white focus-visible:bg-accent focus-visible:text-white ${it.checked && !it.switch ? "font-semibold" : ""}`}
+      >
+        {it.label}
+        {it.switch ? (
+          <span aria-hidden className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200 motion-reduce:transition-none ${it.checked ? "bg-accent group-hover/item:bg-white/40" : "bg-line"}`}>
+            <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-[inset-inline-start] duration-200 motion-reduce:transition-none ${it.checked ? "start-[18px]" : "start-0.5"}`} />
+          </span>
+        ) : it.checked ? (
+          <Check size={14} strokeWidth={2.5} aria-hidden className="text-accent group-hover/item:text-white group-focus-visible/item:text-white" />
+        ) : (
+          it.hint && <span className="text-xs text-faint group-hover/item:text-white/75 group-focus-visible/item:text-white/75" dir="ltr">{it.hint}</span>
+        )}
+      </button>
     </div>
   );
 }

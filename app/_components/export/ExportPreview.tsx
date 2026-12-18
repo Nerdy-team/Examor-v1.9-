@@ -4,15 +4,13 @@ import { FileDown, FileText, Printer } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { blankAnswers } from "@/app/_lib/blockLayout";
 import { isQuestion } from "@/app/_lib/blocks";
-import { examFullMark } from "@/app/_lib/examMark";
 import { linkReport } from "@/app/_lib/sheet/links";
-import { sheetScores } from "@/app/_lib/sheet/marks";
 import { viewOf } from "@/app/_lib/sheet/part";
 import { checkFonts, type FontReport } from "@/app/_lib/fontCheck";
 import { getPageMm } from "@/app/_lib/pageFormats";
 import { MAX_VERSIONS, NO_VERSIONS, type VersionPlan } from "@/app/_lib/examVersions";
 import { DEFAULT_PRINT_LAYOUT, sheetsOf, type Paper, type PerSheet, type PrintLayout } from "@/app/_lib/printLayout";
-import type { ExamDoc, HeaderBlock, Page, ViewMode } from "@/app/_lib/types";
+import type { ExamDoc, Page, ViewMode } from "@/app/_lib/types";
 import { useT } from "@/app/_lib/uiLang";
 
 interface Props {
@@ -133,63 +131,18 @@ export default function ExportPreview({ doc, busy, renderCopy, onExport, onPrint
   const checks = useMemo(() => {
     const out: Check[] = [];
     const questions = doc.blocks.filter(isQuestion);
-    const total = questions.reduce((s, q) => s + q.points, 0);
     const hasArabic = doc.meta.lang === "ar" || ARABIC_RE.test(JSON.stringify(doc.blocks.filter((b) => b.type !== "image")));
 
-    // Fonts
+    // Fonts: only a real problem is said (a missing font). No "font found" or "fonts embedded" lines: nothing to do about them.
     if (fonts) {
-      out.push(
-        fonts.latin
-          ? { status: "ok", title: t("Latin font: {font}", { font: fonts.latin }) }
-          : { status: "warn", title: t("No main font found"), detail: t("The text uses the system's default font.") },
-      );
-      if (hasArabic) {
-        out.push(
-          fonts.arabic
-            ? { status: "ok", title: t("Arabic font: {font}", { font: fonts.arabic }), detail: t("Arabic letters are joined and drawn right-to-left — check the pages on the left.") }
-            : { status: "warn", title: t("No Arabic font found"), detail: t("Arabic letters may look wrong. Install “Segoe UI” or “Tahoma”, then reopen the app.") },
-        );
-      }
+      if (!fonts.latin) out.push({ status: "warn", title: t("No main font found"), detail: t("The text uses the system's default font.") });
+      if (hasArabic && !fonts.arabic) out.push({ status: "warn", title: t("No Arabic font found"), detail: t("Arabic letters may look wrong. Install “Segoe UI” or “Tahoma”, then reopen the app.") });
     }
-    out.push({
-      status: "ok",
-      title: t("Fonts are embedded in the PDF"),
-      detail: t("Every page is saved as a 290 DPI picture of exactly what you see here, so it prints the same on any computer or printer — nothing to install."),
-    });
-
-    // Points
-    const header = doc.blocks.find((b): b is HeaderBlock => b.type === "header");
-    if (header) {
-      const outOf = header.fields.autoOutOf && total > 0 ? total : header.fields.outOf;
-      out.push(
-        total === outOf
-          ? { status: "ok", title: t("Points: {total} = graded out of {outOf}", { total, outOf }) }
-          : {
-              status: "warn",
-              title: t("Questions add up to {total} pts, the header says /{outOf}", { total, outOf }),
-              detail: t("Change the points, or tick “Use the total of the questions” in Page layout → Header and footer."),
-            },
-      );
-    } else {
-      out.push({ status: "info", title: questions.length === 1 ? t("1 question, {total} pts in all", { total }) : t("{n} questions, {total} pts in all", { n: questions.length, total }) });
-    }
+    // (no points lines here: the Questions panel says it while the exam is written)
 
     // Correction sheet: the marks of its stickers against the full mark of the exam
     if (sheet) {
-      const scores = sheetScores(sheet, sheet.sheet?.autoTotals !== false);
-      const outOf = examFullMark(doc);
       const report = linkReport(doc);
-      out.push(
-        scores.rows.length === 0
-          ? { status: "info", title: t("The correction sheet has no marks yet") }
-          : scores.total === outOf
-            ? { status: "ok", title: t("Correction sheet: {total} = graded out of {outOf}", { total: scores.total, outOf }) }
-            : {
-                status: "warn",
-                title: t("The correction sheet adds up to {total} pts, the exam is out of {outOf}", { total: scores.total, outOf }),
-                detail: t("Change the marks of the stickers, or the full mark of the exam."),
-              },
-      );
       // (made from the exam: its marks against the points of the questions, and the questions it lacks)
       if (report?.diffs.length) out.push({ status: "warn", title: t("{n} question(s) have other marks in the correction sheet than the points in the exam", { n: report.diffs.length }), detail: t("Open the correction sheet: its settings show which, and how to make them agree.") });
       if (report?.missing.length) out.push({ status: "warn", title: t("{n} question(s) of the exam are not in the correction sheet", { n: report.missing.length }) });
@@ -233,11 +186,7 @@ export default function ExportPreview({ doc, busy, renderCopy, onExport, onPrint
                 </button>
               ))}
             </div>
-            <span className="ms-auto text-xs text-muted" data-testid="preview-count">
-              {layout.perSheet === 2
-                ? t("{n} sheet(s) of {paper}", { n: sheets.length, paper: layout.paper })
-                : t(printed.every((p) => !p.format || (p.format.size === "A4" && p.format.orientation === "portrait")) ? "{n} A4 page(s)" : "{n} page(s)", { n: printed.length })}
-            </span>
+            {/* (no "1 A4 page(s)": the pages are shown right under it) */}
           </div>
           <div data-paper="" className="studio-desk flex-1 overflow-y-auto p-6">
             {noSheet ? (
@@ -280,22 +229,24 @@ export default function ExportPreview({ doc, busy, renderCopy, onExport, onPrint
 
         {/* Checks + export */}
         <aside className="flex w-[320px] shrink-0 flex-col border-s border-line">
-          <div className="flex items-center justify-between border-b border-line px-4 py-3">
-            <h3 className="text-sm font-semibold text-ink">{t("Before you print")}</h3>
+          {/* Only something to fix gets the "Before you print" title and list; else the print buttons come right under the × */}
+          <div className={`flex items-center px-4 py-3 ${checks.length ? "justify-between border-b border-line" : "justify-end"}`}>
+            {checks.length > 0 && <h3 className="text-sm font-semibold text-ink">{t("Before you print")}</h3>}
             <button onClick={onClose} disabled={busy} className="grid size-7 place-items-center rounded-md text-muted hover:bg-subtle hover:text-ink" title={t("Close (Esc)")}>
               ✕
             </button>
           </div>
-          <ul className="flex flex-1 flex-col gap-2 overflow-y-auto p-4">
-            {!fonts && <li className="text-xs text-muted">{t("Checking fonts…")}</li>}
-            {checks.map((c, i) => (
-              <CheckRow key={i} status={c.status} title={c.title}>
-                {c.detail}
-              </CheckRow>
-            ))}
-          </ul>
-          <div className="flex flex-col gap-3 border-t border-line p-4">
-            <Choice label={t("Versions")}>
+          {checks.length > 0 && (
+            <ul className="flex flex-1 flex-col gap-2 overflow-y-auto p-4">
+              {checks.map((c, i) => (
+                <CheckRow key={i} status={c.status} title={c.title}>
+                  {c.detail}
+                </CheckRow>
+              ))}
+            </ul>
+          )}
+          <div className={`flex flex-col gap-3 p-4 ${checks.length ? "border-t border-line" : "pt-1"}`}>
+            <Choice label={t("Versions (A, B…)")}>
               {Array.from({ length: MAX_VERSIONS }, (_, i) => i + 1).map((n) => (
                 <Seg key={n} on={plan.count === n} onClick={() => setPlan({ count: n })} testId={`versions-${n}`}>
                   {n}
@@ -320,22 +271,31 @@ export default function ExportPreview({ doc, busy, renderCopy, onExport, onPrint
                 {t("Black & white")}
               </Seg>
             </Choice>
-            <Choice label={t("Pages per sheet")}>
-              {([1, 2] as PerSheet[]).map((n) => (
-                <Seg key={n} on={layout.perSheet === n} onClick={() => setLayout({ perSheet: n })} testId={`per-sheet-${n}`}>
-                  {n}
-                </Seg>
-              ))}
-            </Choice>
-            {layout.perSheet === 2 && (
-              <Choice label={t("Paper")}>
-                {(["A4", "A3"] as Paper[]).map((p) => (
-                  <Seg key={p} on={layout.paper === p} onClick={() => setLayout({ paper: p })} testId={`paper-${p}`}>
-                    {p}
-                  </Seg>
-                ))}
-              </Choice>
-            )}
+            {/* (less used: under "More") */}
+            <details className="group" open={layout.perSheet !== 1}>
+              <summary className="flex h-8 cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-accent outline-none focus-visible:ring-2 focus-visible:ring-accent [&::-webkit-details-marker]:hidden">
+                <span aria-hidden className="inline-block transition-transform group-open:rotate-90">›</span>
+                {t("More")}
+              </summary>
+              <div className="flex flex-col gap-3 pt-2">
+                <Choice label={t("Pages per sheet")}>
+                  {([1, 2] as PerSheet[]).map((n) => (
+                    <Seg key={n} on={layout.perSheet === n} onClick={() => setLayout({ perSheet: n })} testId={`per-sheet-${n}`}>
+                      {n}
+                    </Seg>
+                  ))}
+                </Choice>
+                {layout.perSheet === 2 && (
+                  <Choice label={t("Paper")}>
+                    {(["A4", "A3"] as Paper[]).map((p) => (
+                      <Seg key={p} on={layout.paper === p} onClick={() => setLayout({ paper: p })} testId={`paper-${p}`}>
+                        {p}
+                      </Seg>
+                    ))}
+                  </Choice>
+                )}
+              </div>
+            </details>
             <div className="flex gap-2">
               <button
                 disabled={busy || noSheet}

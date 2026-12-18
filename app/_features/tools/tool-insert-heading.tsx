@@ -7,7 +7,7 @@ const action: ToolAction = { kind: "block", type: "text", preset: { style: "head
 export const toolInsertHeading = toolFeature({
   id: "tool.insert.heading",
   action,
-  label: "Task title",
+  label: "Exercise title",
   icon: <HeadingIcon />,
   tone: "amber",
 });

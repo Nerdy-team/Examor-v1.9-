@@ -2,14 +2,15 @@
 
 import type { Ctx } from "@/app/_features/core/types";
 import { freeQuestionAction } from "@/app/_features/tools/tool-question-free";
-import { DRAG_MIME, type ToolAction } from "@/app/_lib/tools";
+import type { ToolAction } from "@/app/_lib/tools";
 import { TITLED_COLOR, TITLED_RADIUS, bandFill } from "@/app/_lib/titledBox";
+import { TemplateCard, placeFromTemplates } from "./QuestionStyleTemplates";
 import type { TextboxBlock } from "@/app/_lib/types";
 
 type Look = "plain" | "titled";
 
 const DESIGNS: { look: Look; label: string }[] = [
-  { look: "plain", label: "Default" },
+  { look: "plain", label: "Plain" },
   { look: "titled", label: "Titled box" },
 ];
 
@@ -24,7 +25,7 @@ const actionFor = (look: Look): ToolAction =>
   freeQuestionAction.kind === "block" && look === "titled" ? { ...freeQuestionAction, preset: { ...freeQuestionAction.preset, ...patchFor("titled") } } : freeQuestionAction;
 
 // The Templates tab of Free question. With a text box selected on the page, a template changes its look (its words stay); else it
-// puts a new free question on the page. Either way the panel then turns to Properties.
+// puts a new free question on the page. Either way the panel stays on Templates.
 export function FreeQuestionTemplates({ ctx }: { ctx: Ctx }) {
   const { t, shell, doc } = ctx;
   const lang = doc.meta.lang;
@@ -35,13 +36,14 @@ export function FreeQuestionTemplates({ ctx }: { ctx: Ctx }) {
   const pick = (look: Look) => {
     if (target) {
       shell.updateBlock(target.id, patchFor(look, target), "look");
-      ctx.closeInspector();
-      shell.setRightTab("properties");
+      ctx.closeInspector(); // (one opened from the left panel, Page format…: Properties shows this block again)
     } else {
-      shell.runTool(actionFor(look));
+      placeFromTemplates(ctx, actionFor(look));
       shell.notify(t("Type the question, then pick a question type or a table to place it inside"));
     }
   };
+  // (a look tried on the box being typed in keeps it open, the cursor where it was)
+  const typing = !!target && !!shell.textEditor;
 
   return (
     <div className="flex flex-col gap-2.5" data-free-templates="">
@@ -49,31 +51,9 @@ export function FreeQuestionTemplates({ ctx }: { ctx: Ctx }) {
         const name = t(label);
         const on = current === look;
         return (
-          <button
-            key={look}
-            type="button"
-            data-model={name}
-            data-look={look}
-            aria-pressed={on}
-            onClick={() => pick(look)}
-            draggable
-            onDragStart={(e) => {
-              e.dataTransfer.setData(DRAG_MIME, JSON.stringify(actionFor(look)));
-              e.dataTransfer.effectAllowed = "copy";
-            }}
-            title={target ? name : t("{label} — click or drag onto the page", { label: name })}
-            className="group flex flex-col gap-1 text-start outline-none"
-          >
-            <span
-              data-paper="" // (a piece of the page: white with dark ink in dark mode too)
-              className={`flex w-full items-center overflow-hidden rounded-[12px] bg-white p-2.5 ring-1 transition-[box-shadow,transform] duration-150 group-hover:shadow-[0_0_0_2px_var(--color-accent,#0071e3)] group-focus-visible:shadow-[0_0_0_2px_var(--color-accent,#0071e3)] group-active:scale-[0.98] ${
-                on ? "shadow-[0_0_0_2px_var(--color-accent,#0071e3)] ring-transparent" : "ring-line"
-              }`}
-            >
-              <Preview look={look} lang={lang} />
-            </span>
-            <span className={`truncate px-0.5 text-xs ${on ? "font-medium text-accent-strong" : "text-ink"}`}>{name}</span>
-          </button>
+          <TemplateCard key={look} ctx={ctx} name={name} on={on} target={!!target} data={{ "data-look": look }} drag={actionFor(look)} onPick={() => pick(look)} keepOpen={typing}>
+            <Preview look={look} lang={lang} />
+          </TemplateCard>
         );
       })}
     </div>

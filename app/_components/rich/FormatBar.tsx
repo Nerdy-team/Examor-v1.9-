@@ -106,6 +106,8 @@ export default function FormatBar({ style, baseFont, baseSize, onApply, onToggle
   const t = useT();
   const [colors, setColors] = useState(false);
   const [highlights, setHighlights] = useState(false);
+  // The less used buttons (strikethrough, x₂ / x², highlight, clear formatting) show only after "More".
+  const [more, setMore] = useState(false);
   const size = style.size ?? baseSize;
   const [textPen, setTextPen] = usePen("text", "#dc2626");
   const [hlPen, setHlPen] = usePen("highlight", "#fef08a");
@@ -141,19 +143,6 @@ export default function FormatBar({ style, baseFont, baseSize, onApply, onToggle
         <button type="button" className={btn(style.u)} onMouseDown={keep} onClick={() => onToggle("u")} title={`${t("Underline")} (Ctrl+U)`}>
           <u>U</u>
         </button>
-        <button type="button" className={btn(style.x)} onMouseDown={keep} onClick={() => onToggle("x")} title={t("Strikethrough")}>
-          <s>S</s>
-        </button>
-        <button type="button" className={btn(style.sub)} onMouseDown={keep} onClick={() => onToggle("sub")} title={`${t("Subscript")} (Ctrl+,)`}>
-          <span className="text-[12px] leading-none">
-            x<sub className="text-[8px]">2</sub>
-          </span>
-        </button>
-        <button type="button" className={btn(style.sup)} onMouseDown={keep} onClick={() => onToggle("sup")} title={`${t("Superscript")} (Ctrl+.)`}>
-          <span className="text-[12px] leading-none">
-            x<sup className="text-[8px]">2</sup>
-          </span>
-        </button>
         <Sep />
         <ColorSplit
           open={colors}
@@ -182,40 +171,68 @@ export default function FormatBar({ style, baseFont, baseSize, onApply, onToggle
             }}
           />
         </ColorSplit>
-        <ColorSplit
-          open={highlights}
-          setOpen={(v) => {
-            setHighlights(v);
-            setColors(false);
-          }}
-          pen={hlPen}
-          title={t("Highlight color")}
-          label={<span className="text-[13px] font-semibold">ab</span>}
-          keep={keep}
-          on={!!style.hl && style.hl.toLowerCase() === hlPen.toLowerCase()}
-          onPut={(on) => onApply({ hl: on ? null : hlPen })}
-        >
-          <ColorGrid
-            value={style.hl}
-            autoLabel={t("None")}
-            colors={FILL_COLORS}
-            onChange={(c) => {
-              if (c) setHlPen(c);
-              onApply({ hl: c ?? null });
-              setHighlights(false);
-            }}
-            onCustom={(c) => {
-              setHlPen(c);
-              onApply({ hl: c });
-            }}
-          />
-        </ColorSplit>
         <Sep />
-        <button type="button" className={btn()} onMouseDown={keep} onClick={() => onApply("clear")} title={t("Clear formatting")}>
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
-            <path d="M4 3h9M8.5 3 6 13M3 14l10-10" />
-          </svg>
+        <button
+          type="button"
+          className={`${btn(more)} px-2 text-xs font-semibold`}
+          onMouseDown={keep}
+          onClick={() => setMore(!more)}
+          aria-expanded={more}
+          title={more ? t("Fewer buttons") : t("More buttons")}
+        >
+          {more ? t("Less") : t("More")}
         </button>
+        {more && (
+          <>
+            <Sep />
+            <button type="button" className={btn(style.x)} onMouseDown={keep} onClick={() => onToggle("x")} title={t("Strikethrough")}>
+              <s>S</s>
+            </button>
+            <button type="button" className={btn(style.sub)} onMouseDown={keep} onClick={() => onToggle("sub")} title={`${t("Subscript")} (Ctrl+,)`}>
+              <span className="text-[12px] leading-none">
+                x<sub className="text-[8px]">2</sub>
+              </span>
+            </button>
+            <button type="button" className={btn(style.sup)} onMouseDown={keep} onClick={() => onToggle("sup")} title={`${t("Superscript")} (Ctrl+.)`}>
+              <span className="text-[12px] leading-none">
+                x<sup className="text-[8px]">2</sup>
+              </span>
+            </button>
+            <ColorSplit
+              open={highlights}
+              setOpen={(v) => {
+                setHighlights(v);
+                setColors(false);
+              }}
+              pen={hlPen}
+              title={t("Highlight color")}
+              label={<span className="text-[13px] font-semibold">ab</span>}
+              keep={keep}
+              on={!!style.hl && style.hl.toLowerCase() === hlPen.toLowerCase()}
+              onPut={(on) => onApply({ hl: on ? null : hlPen })}
+            >
+              <ColorGrid
+                value={style.hl}
+                autoLabel={t("None")}
+                colors={FILL_COLORS}
+                onChange={(c) => {
+                  if (c) setHlPen(c);
+                  onApply({ hl: c ?? null });
+                  setHighlights(false);
+                }}
+                onCustom={(c) => {
+                  setHlPen(c);
+                  onApply({ hl: c });
+                }}
+              />
+            </ColorSplit>
+            <button type="button" className={btn()} onMouseDown={keep} onClick={() => onApply("clear")} title={t("Clear formatting")}>
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+                <path d="M4 3h9M8.5 3 6 13M3 14l10-10" />
+              </svg>
+            </button>
+          </>
+        )}
       </div>
     </KeepInView>
   );

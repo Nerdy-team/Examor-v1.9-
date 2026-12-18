@@ -8,9 +8,12 @@ import type { Ctx, Feature } from "@/app/_features/core/types";
 function TitleInput({ ctx }: { ctx: Ctx }) {
   const before = useRef(ctx.shell.title);
   const { t, shell } = ctx;
+  // A new exam shows an empty box that says what to do, not "Untitled exam".
+  const untitled = shell.title === "Untitled exam" || shell.title === t("Untitled exam");
   return (
     <input
-      value={shell.title}
+      value={untitled ? "" : shell.title}
+      placeholder={t("Click to name your exam")}
       onFocus={(e) => (before.current = e.target.value)}
       onChange={(e) => shell.setTitle(e.target.value)}
       onKeyDown={(e) => {
@@ -22,7 +25,7 @@ function TitleInput({ ctx }: { ctx: Ctx }) {
       spellCheck={false}
       aria-label={t("Exam name")}
       title={t("Click to rename")}
-      className="h-7 min-w-16 max-w-80 shrink truncate rounded-[8px] px-1.5 text-xs font-semibold text-ink ring-1 ring-transparent outline-none transition-colors [field-sizing:content] hover:ring-line focus:bg-white focus:ring-2 focus:ring-accent"
+      className="h-7 min-w-16 max-w-96 shrink truncate rounded-[8px] px-1.5 text-xs font-semibold text-ink ring-1 ring-line/70 placeholder:font-medium placeholder:text-accent outline-none transition-colors [field-sizing:content] hover:ring-line focus:bg-white focus:ring-2 focus:ring-accent"
     />
   );
 }

@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import type { Ctx } from "@/app/_features/core/types";
+import type { Block } from "@/app/_lib/types";
 import { HeaderFooterTemplates } from "@/app/_features/inspectors/header-footer/HeaderFooterInspector";
 import { PageBorderTemplates } from "@/app/_features/inspectors/page-border/PageBorderInspector";
 import { ClassifyTemplates } from "./ClassifyTemplates";
@@ -30,3 +31,26 @@ const GALLERIES: Record<string, (ctx: Ctx, onPicked: () => void) => ReactNode> =
 
 export const hasGallery = (featureId: string) => featureId in GALLERIES;
 export const galleryFor = (featureId: string) => GALLERIES[featureId];
+
+// The feature whose templates fit a block, so that selecting a block on the page puts its own templates in the Templates tab: a question
+// by its type, a free question (a text box), a task title, a separator.
+export function templatesForBlock(b: Block | undefined): string | null {
+  if (!b) return null;
+  switch (b.type) {
+    case "mcq":
+    case "truefalse":
+    case "open":
+    case "match":
+    case "order":
+    case "classify":
+      return `tool.question.${b.type}`;
+    case "textbox":
+      return "tool.question.free";
+    case "divider":
+      return "tool.insert.divider";
+    case "text":
+      return b.style !== "body" ? "tool.insert.heading" : null;
+    default:
+      return null;
+  }
+}

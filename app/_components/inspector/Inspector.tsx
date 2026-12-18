@@ -25,6 +25,8 @@ interface Props {
   block: Block | undefined;
   meta: ExamMeta;
   titleTotal?: number; // a Task title: the total of the points of the questions under it
+  // Changes each time the block is selected again on the page (it is "held" when only the panel shows it): More options folds again
+  selectKey?: string;
   stats: { questions: number; points: number; pages: number; full?: number };
   // The correction sheet while it is the document shown: its paper and marks (nothing selected: its settings are shown instead of the exam's)
   sheet?: { config: SheetConfig; scores: SheetScores } | null;
@@ -101,13 +103,28 @@ export default function Inspector(props: Props) {
         onOpenImageStudio={props.onOpenImageStudio}
         sheet={props.sheet}
       />
-      {/* A question with the Titled box style (Templates → Style): the colour of its band and frame */}
+      {/* A question with the Titled box style (Templates → Frame): the colour of its band and frame */}
       {"boxStyle" in block && block.boxStyle === "titled" && <BoxColorSwatches value={block.boxColor} onChange={(boxColor) => props.onChange(block.id, { boxColor: boxColor === TITLED_COLOR ? undefined : boxColor }, "boxColor")} />}
-      {/* A question (the Apple panel): what is less used folds away: its text style, then its writing direction and position together */}
+      {/* A title: its alignment (it was in the text bar over the page, which is gone) */}
+      {block.type === "text" && !props.inBox && (
+        <Group title={t("Alignment")}>
+          <Segmented
+            value={block.align ?? "left"}
+            onChange={(align) => props.onChange(block.id, { align: align === "left" ? undefined : align } as BlockPatch, "align")}
+            options={[
+              { value: "left", label: t("Left") },
+              { value: "center", label: t("Center") },
+              { value: "right", label: t("Right") },
+            ]}
+          />
+        </Group>
+      )}
+      {/* A question (the Apple panel): what is less used folds away under More options: its text style, writing direction and position */}
       {isQuestion(block) && !props.inBox ? (
         <>
-          <BlockFontControls b={block} meta={props.meta} fold="text-style" onChange={(patch, field) => props.onChange(block.id, patch, field)} />
-          <Group fold="more-options" title={t("More options")}>
+          {/* (folded each time a question is selected: `key` starts it anew, `forget` keeps it from remembering it was opened) */}
+          <Group key={props.selectKey ?? block.id} fold="more-options" forget title={t("More options")}>
+            <BlockFontControls b={block} meta={props.meta} onChange={(patch, field) => props.onChange(block.id, patch, field)} />
             <Field group label={t("Writing direction")}>
               <DirectionSwitch block={block} onChange={(dir) => props.onChange(block.id, { dir }, "dir")} />
             </Field>

@@ -43,7 +43,7 @@ export function HeaderPicker({ items, value, onChange, t, cols = 2 }: { items: H
         <span data-paper="" className="pointer-events-none flex min-h-7 items-center justify-center overflow-hidden rounded-[3px] bg-white ring-1 ring-black/5">
           {i.preview}
         </span>
-        <span className="truncate px-0.5">{i.label}</span>
+        <span className="line-clamp-2 px-0.5 leading-tight">{i.label}</span>
       </button>
     );
   };
@@ -55,6 +55,8 @@ export function HeaderPicker({ items, value, onChange, t, cols = 2 }: { items: H
 
   return (
     <div className="flex flex-col gap-2">
+      {/* (a short list with no families has no tabs) */}
+      {families.length > 0 && (
       <div role="tablist" aria-label={t("Header families")} className="-mx-0.5 flex gap-1 overflow-x-auto px-0.5 pb-0.5 [scrollbar-width:none]">
         {[{ id: "all", name: "All" }, ...families].map((f) => (
           <button key={f.id} type="button" role="tab" aria-selected={family === f.id} onClick={() => setFamily(f.id)} className={tab(family === f.id)}>
@@ -63,6 +65,7 @@ export function HeaderPicker({ items, value, onChange, t, cols = 2 }: { items: H
           </button>
         ))}
       </div>
+      )}
       <div className="max-h-[min(62vh,560px)] overflow-y-auto overscroll-contain rounded-[6px] pe-1">
         {loose.length > 0 && family === "all" && <div className="mb-2">{grid(loose)}</div>}
         {shown.map((f) => (

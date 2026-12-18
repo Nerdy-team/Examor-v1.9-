@@ -11,9 +11,10 @@ const isMode = (v: unknown): v is ThemeMode => v === "light" || v === "dark" || 
 export function loadThemeMode(): ThemeMode {
   try {
     const v = localStorage.getItem(THEME_KEY);
-    return isMode(v) ? v : "system";
+    // (light by default; "Match the system" is no longer offered, so a saved "system" is light too)
+    return isMode(v) && v !== "system" ? v : "light";
   } catch {
-    return "system";
+    return "light";
   }
 }
 

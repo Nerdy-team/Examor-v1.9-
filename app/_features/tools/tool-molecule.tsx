@@ -8,7 +8,7 @@ const action: ToolAction = { kind: "molecule" };
 export const toolMolecule = toolFeature({
   id: "tool.chemistry.molecule",
   action,
-  label: "Molecule",
+  label: "Molecules library",
   icon: <MoleculeIcon />,
   tone: "emerald",
   tags: ["chemistry", "chimie", "formula", "structure", "lewis", "molecule", "molécule", "كيمياء", "جزيء"],

@@ -3,8 +3,9 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { Ctx } from "@/app/_features/core/types";
 import { DECOR_ACCENT, DEFAULT_ACCENT, headingPoints, lighten, shade, stretchArabic } from "@/app/_lib/headingDesigns";
-import { DRAG_MIME, type ToolAction } from "@/app/_lib/tools";
+import type { ToolAction } from "@/app/_lib/tools";
 import type { HeadingDecor, TextBlock } from "@/app/_lib/types";
+import { TemplateCard, placeFromTemplates } from "./QuestionStyleTemplates";
 
 // The templates of a Task title, in the order of the gallery: the designs added from the teacher's examples first, then the
 // older looks.
@@ -31,7 +32,7 @@ function patchFor(decor: HeadingDecor): Partial<TextBlock> {
 }
 
 // The Templates tab of Task title. With a title selected on the page, a template changes its design (its words stay); else it
-// puts a new title on the page (numbered after the others: "Exercice 2 :"). Either way the panel then turns to Properties.
+// puts a new title on the page (numbered after the others: "Exercice 2 :"). Either way the panel stays on Templates.
 export function HeadingTemplates({ ctx }: { ctx: Ctx }) {
   const { t, shell, doc } = ctx;
   const lang = doc.meta.lang;
@@ -48,9 +49,8 @@ export function HeadingTemplates({ ctx }: { ctx: Ctx }) {
   const pick = (decor: HeadingDecor) => {
     if (target) {
       shell.updateBlock(target.id, patchFor(decor), "decor");
-      ctx.closeInspector();
-      shell.setRightTab("properties");
-    } else shell.runTool(actionFor(decor));
+      ctx.closeInspector(); // (one opened from the left panel, Page format…: Properties shows this block again)
+    } else placeFromTemplates(ctx, actionFor(decor));
   };
 
   return (
@@ -59,31 +59,9 @@ export function HeadingTemplates({ ctx }: { ctx: Ctx }) {
         const name = t(label);
         const action = actionFor(decor);
         return (
-          <button
-            key={decor}
-            type="button"
-            data-model={name}
-            data-decor={decor}
-            aria-pressed={current === decor}
-            onClick={() => pick(decor)}
-            draggable
-            onDragStart={(e) => {
-              e.dataTransfer.setData(DRAG_MIME, JSON.stringify(action));
-              e.dataTransfer.effectAllowed = "copy";
-            }}
-            title={target ? name : t("{label} — click or drag onto the page", { label: name })}
-            className="group flex flex-col gap-1 text-start outline-none"
-          >
-            <span
-              data-paper="" // (a piece of the page: white with dark ink in dark mode too)
-              className={`flex h-14 w-full items-center overflow-hidden rounded-[12px] bg-white px-3 ring-1 transition-[box-shadow,transform] duration-150 group-hover:shadow-[0_0_0_2px_var(--color-accent,#0071e3)] group-focus-visible:shadow-[0_0_0_2px_var(--color-accent,#0071e3)] group-active:scale-[0.98] ${
-                current === decor ? "shadow-[0_0_0_2px_var(--color-accent,#0071e3)] ring-transparent" : "ring-line"
-              }`}
-            >
-              <Preview decor={decor} lang={lang} />
-            </span>
-            <span className={`truncate px-0.5 text-xs ${current === decor ? "font-medium text-accent-strong" : "text-ink"}`}>{name}</span>
-          </button>
+          <TemplateCard key={decor} ctx={ctx} name={name} on={current === decor} target={!!target} data={{ "data-decor": decor }} drag={action} onPick={() => pick(decor)} keepOpen={false}>
+            <Preview decor={decor} lang={lang} />
+          </TemplateCard>
         );
       })}
     </div>

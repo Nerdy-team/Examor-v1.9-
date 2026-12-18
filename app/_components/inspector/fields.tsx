@@ -19,7 +19,7 @@ function LabelLine({ label, hint, action }: { label: ReactNode; hint?: string; a
   const t = useT();
   return (
     <span className="flex min-h-5 items-center gap-1">
-      <span className="min-w-0 truncate text-xs text-muted" title={typeof label === "string" ? label : undefined}>{label}</span>
+      <span className="min-w-0 text-xs leading-snug text-muted">{label}</span>
       {hint && <InfoTip label={t("More info")} text={hint} />}
       {action && <span className="ms-auto flex shrink-0 items-center gap-0.5">{action}</span>}
     </span>
@@ -28,8 +28,10 @@ function LabelLine({ label, hint, action }: { label: ReactNode; hint?: string; a
 
 // A label over its control. `group`: for a row of buttons (a <label> would press its first button when its text is clicked).
 export function Field({ label, hint, action, children, group }: { label: string; hint?: string; action?: ReactNode; children: ReactNode; group?: boolean }) {
-  // (with an action in its label line it is not a <label> either: the click on the action would reach the control too)
-  const Tag = group || action ? "div" : "label";
+  // (with an action or an (i) in its label line it is not a <label> either: the click on the action would reach the control too, and a
+  // <label> gives a click in it to its first button, the (i), so a text typed in a rich field (contenteditable, not a control of a label:
+  // the Statement of an open question) could never get the cursor)
+  const Tag = group || action || hint ? "div" : "label";
   return (
     <Tag className="flex min-w-0 flex-col gap-1" role={group ? "group" : undefined} aria-label={group ? label : undefined}>
       <LabelLine label={label} hint={hint} action={action} />
@@ -57,14 +59,14 @@ const folds = new Map<string, boolean>();
 
 // A group of settings inside an editor: a rounded grey group, as in the Labs, its fields white inside it (.ui-group, globals.css). `title`: a small
 // heading above it, with its (i) and an action. `fold`: a group that folds away under its title (what is less often used), named by this key;
-// `defaultOpen`: how it starts (folded).
-export function Group({ title, hint, action, label, children, fold, defaultOpen = false }: { title?: ReactNode; hint?: string; action?: ReactNode; label?: string; children: ReactNode; fold?: string; defaultOpen?: boolean }) {
+// `defaultOpen`: how it starts (folded). `forget`: it always starts as `defaultOpen` (it is not remembered open).
+export function Group({ title, hint, action, label, children, fold, defaultOpen = false, forget }: { title?: ReactNode; hint?: string; action?: ReactNode; label?: string; children: ReactNode; fold?: string; defaultOpen?: boolean; forget?: boolean }) {
   const t = useT();
   const id = useId();
-  const [open, setOpen] = useState(() => (fold ? (folds.get(fold) ?? defaultOpen) : true));
+  const [open, setOpen] = useState(() => (fold ? ((forget ? undefined : folds.get(fold)) ?? defaultOpen) : true));
   if (fold) {
     const toggle = () => {
-      folds.set(fold, !open);
+      if (!forget) folds.set(fold, !open);
       setOpen(!open);
     };
     const slide = "duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none";
@@ -302,7 +304,7 @@ export function Segmented<T extends string>(props: { value: T; options: { value:
           title={o.label}
           onClick={() => props.onChange(o.value)}
           aria-pressed={o.value === props.value}
-          className={`relative z-10 h-6 min-w-0 truncate rounded-[7px] text-xs font-medium transition-colors duration-200 ${props.fit ? "flex-auto px-1" : "flex-1 px-1.5"} outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+          className={`relative z-10 min-h-6 min-w-0 rounded-[7px] py-0.5 text-xs leading-tight font-medium text-balance transition-colors duration-200 ${props.fit ? "flex-auto px-1" : "flex-1 px-1.5"} outline-none focus-visible:ring-2 focus-visible:ring-accent ${
             o.value === props.value ? "text-ink" : "text-muted hover:text-ink"
           }`}
         >
@@ -411,7 +413,7 @@ export function ChoiceGrid<T extends string>(props: { value: T; options: { value
           }`}
         >
           <span data-paper="" className="pointer-events-none flex h-8 items-center justify-center overflow-hidden rounded-[6px] bg-white">{o.preview}</span>
-          <span className="truncate">{o.label}</span>
+          <span className="line-clamp-2 leading-tight">{o.label}</span>
         </button>
       ))}
     </div>

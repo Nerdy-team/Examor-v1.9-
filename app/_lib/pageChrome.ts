@@ -1,12 +1,13 @@
 import { DEFAULT_MARGINS } from "./a4";
 import { blockHeight, writtenLang } from "./blockLayout";
-import { chromeTextField, headerInset, headerInsetIn, defaultFooterId, defaultHeaderId, footerById, headerById, headerTemplateForStyle } from "./onboarding/headerFooterLibrary";
+import { chromeTextField, headerInset, headerInsetIn, defaultFooterId, defaultHeaderId, footerById, headerById, headerTemplateForStyle, withoutDefaultTexts } from "./onboarding/headerFooterLibrary";
 import { encodeStyle, parseRich, plainText } from "./richText";
 import { scopePages } from "./onboarding/pageScope";
 import { borderBox, borderReach } from "./pageBorder";
 import { pageSize } from "./pageFormats";
 import type { Block, BlockFont, ChromeRule, ExamDoc, HeaderBlock, HeaderFields, HeaderFooterConfig, Page, PageScope } from "./types";
-import type { T } from "./uiLang";
+import { translate, type T } from "./uiLang";
+import { exampleText } from "./exampleTexts";
 
 // Headers and footers of the pages (Page layout → Header and footer).
 // The settings are the truth: `ExamDoc.globalHeader/globalFooter` for every page, `Page.header/footer`
@@ -87,18 +88,22 @@ export function chromeRuleOf(doc: ExamDoc): ChromeRule | undefined {
 export function buildChrome(doc: ExamDoc, i: number, kind: ChromeKind, t: T, c = chromeConfig(doc, i, kind)): Block[] {
   const page = doc.pages[i];
   if (!page || !c?.enabled) return [];
+  // (the language the exam is written in: an exam typed in Arabic but left in French gets Arabic headers and footers)
+  const lang = writtenLang(doc);
   const blocks = chromeTemplate(kind, c.templateId).build({
     pageId: page.id,
     pageIndex: i,
     pageCount: doc.pages.length,
     margins: page.margins ?? DEFAULT_MARGINS,
     pageSize: pageSize(page),
-    // (the language the exam is written in: an exam typed in Arabic but left in French gets Arabic headers and footers)
-    lang: writtenLang(doc),
+    lang,
     paperLang: doc.meta.lang,
     now: new Date(),
-    examTitle: doc.meta.title,
-    t,
+    // (the placeholder name of a new exam is not printed: "Untitled exam" would be English on any paper)
+    // (an example exam's name in the paper's language)
+    examTitle: doc.meta.title === "Untitled exam" ? "" : exampleText(doc.meta.title, lang),
+    // (the words printed on the paper are in the paper's language, not the app's: "الصفحة 1 من 2", not "Page 1 of 2")
+    t: (text, vars) => translate(lang, text, vars),
     data: c.data ?? {},
   });
   return fitInBorder(blocks, kind, page, doc.meta);
@@ -145,8 +150,10 @@ const shown = (c: HeaderFooterConfig | undefined) => JSON.stringify(c?.enabled ?
 // Rebuild the header/footer blocks of the pages whose settings differ between `before` and `after`
 // (with `pageCount`, also the ones that show the number of pages). A header of another height moves
 // the rest of its page by the difference. New pages (not in `before`) are left to the caller.
-export function syncChrome(before: ExamDoc, after: ExamDoc, t: T, opts: { pageCount?: boolean } = {}): ExamDoc {
+export function syncChrome(before: ExamDoc, after: ExamDoc, t: T, opts: { pageCount?: boolean; all?: boolean } = {}): ExamDoc {
   let blocks = after.blocks;
+  // (another language: every header and footer is written again, their default texts and words in it)
+  const relang = !!opts.all || writtenLang(before) !== writtenLang(after) || before.meta.lang !== after.meta.lang;
   after.pages.forEach((page, i) => {
     const j = before.pages.findIndex((p) => p.id === page.id);
     if (j < 0) return;
@@ -156,7 +163,7 @@ export function syncChrome(before: ExamDoc, after: ExamDoc, t: T, opts: { pageCo
       // (a border that comes, goes or changes moves the header and the footer: they are placed again)
       const reach = borderReach(page.border);
       const edged = reach !== borderReach(before.pages[j].border) || JSON.stringify(headerBox(page).frame) !== JSON.stringify(headerBox(before.pages[j]).frame);
-      if (!counts && !edged && shown(now) === shown(chromeConfig(before, j, kind))) continue;
+      if (!relang && !counts && !edged && shown(now) === shown(chromeConfig(before, j, kind))) continue;
       const old = blocks.filter((b) => b.layout.pageId === page.id && b.meta?.role === kind);
       // A rebuilt block of the same type keeps its id and height on the page: text being typed on the
       // page stays in its box, the selection stays, and a header moved down stays there.
@@ -172,6 +179,19 @@ export function syncChrome(before: ExamDoc, after: ExamDoc, t: T, opts: { pageCo
     }
   });
   return blocks === after.blocks ? after : { ...after, blocks };
+}
+
+// Every header and footer written again (an exam opened): ones saved by an older version keep no words of another language.
+// (and the default texts saved as typed ones go: then they follow the exam's language)
+export function refreshChrome(doc: ExamDoc, t: T = (text) => text): ExamDoc {
+  const clean = (c: HeaderFooterConfig | undefined) => (c?.data && withoutDefaultTexts(c.data) !== c.data ? { ...c, data: withoutDefaultTexts(c.data) } : c);
+  const d = withChromeConfig(doc);
+  const cleaned: ExamDoc = {
+    ...d,
+    globalHeader: clean(d.globalHeader),
+    pages: d.pages.map((p) => (p.header ? { ...p, header: clean(p.header) } : p)),
+  };
+  return syncChrome(doc, cleaned, t, { all: true });
 }
 
 // Change the document's header/footer (no `pageId`) or one page's own (`config` undefined = the page
@@ -198,7 +218,8 @@ export function setChrome(doc: ExamDoc, kind: ChromeKind, c: HeaderFooterConfig 
 // The settings that draw this exam header block: its style's template and its texts.
 export function headerConfigOf(b: HeaderBlock, templateId = headerTemplateForStyle(b.style).id): HeaderFooterConfig {
   const { autoOutOf, outOf, ...texts } = b.fields;
-  const data: Record<string, string> = { ...Object.fromEntries(Object.entries(texts).map(([k, v]) => [k, String(v ?? "")])), outOf: String(outOf) };
+  // (its default texts are not kept as typed ones: see withoutDefaultTexts)
+  const data: Record<string, string> = { ...withoutDefaultTexts(Object.fromEntries(Object.entries(texts).map(([k, v]) => [k, String(v ?? "")]))), outOf: String(outOf) };
   if (autoOutOf) data.autoOutOf = "1";
   if (b.accent) data.accent = b.accent;
   if (b.font?.family) data.fontFamily = b.font.family;

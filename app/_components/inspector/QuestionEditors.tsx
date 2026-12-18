@@ -14,21 +14,15 @@ import { AddRowButton, ChoiceGrid, Field, Group, NumberStepper, RemoveButton, Ri
 
 export type OnChange = (patch: BlockPatch, field: string) => void;
 
-// The first group of every question's Properties (the most used): its text, then its points in the grey field of iOS settings (−/+ a quarter
-// point, or typed). `children`: what else belongs to the question itself (the statement of an open question).
-export function QuestionBasics({ b, onChange, lockPoints, children }: { b: QuestionBlock; onChange: OnChange; lockPoints?: boolean; children?: ReactNode }) {
+// The first group of every question's Properties (the most used): its text. Its points are set in the top bar (it turns into the selected
+// question's points). `children`: what else belongs to the question itself (the statement of an open question).
+export function QuestionBasics({ b, onChange, children }: { b: QuestionBlock; onChange: OnChange; children?: ReactNode }) {
   const t = useT();
   return (
-    <Group title={t("Question")}>
+    // (no "Question" heading: the box says "Type the question…")
+    <Group label={t("Question")}>
       <RichInput value={b.text} placeholder={t("Type the question…")} onChange={(text) => onChange({ text }, "text")} rows={3} multiline />
       {children}
-      <Row label={t("Points")} hint={lockPoints ? t("Total of the sub-questions.") : undefined}>
-        {lockPoints ? (
-          <span className="pe-1 text-xs font-semibold tabular-nums text-ink">{b.points}</span>
-        ) : (
-          <NumberStepper value={b.points} min={0} max={100} step={0.25} ariaLabel={t("Points")} testId="question-points" onChange={(points) => onChange({ points }, "points")} />
-        )}
-      </Row>
     </Group>
   );
 }
@@ -75,7 +69,7 @@ export function McqEditor({ b, onChange }: { b: McqBlock; onChange: OnChange }) 
           {b.options.length < MAX_OPTIONS && <AddRowButton onClick={() => onChange(insertOption(b, b.options.length), "options")}>{t("Add option")}</AddRowButton>}
         </div>
         <Toggle checked={!!b.multi} onChange={setMulti} label={t("Several correct answers")} />
-        <Row label={t("Options per row")}>
+        <Row label={t("Columns")}>
           <div className="w-32">
             <Segmented value={String(b.columns ?? 1)} onChange={(v) => onChange({ columns: Number(v) }, "columns")} options={["1", "2", "3", "4"].map((v) => ({ value: v, label: v }))} />
           </div>
@@ -113,7 +107,7 @@ export function TrueFalseEditor({ b, onChange }: { b: TrueFalseBlock; onChange: 
   return (
     <>
       <QuestionBasics b={b} onChange={onChange} />
-      <Group title={t("Statements")} hint={t("Click T / F to set the correct answer of each statement.")}>
+      <Group title={t("Statements")}>
         <div className="flex flex-col gap-1.5">
           {b.statements.map((s, i) => (
             <div key={i} className="flex flex-col gap-1">
@@ -133,7 +127,7 @@ export function TrueFalseEditor({ b, onChange }: { b: TrueFalseBlock; onChange: 
           ))}
           <AddRowButton onClick={() => onChange({ statements: [...b.statements, { text: "", answer: true }] }, "statements")}>{t("Add statement")}</AddRowButton>
         </div>
-        <Toggle checked={!!b.justify} onChange={(justify) => onChange({ justify }, "justify")} label={t("Ask to correct the false statements")} hint={t("Adds a line under each statement.")} />
+        <Toggle checked={!!b.justify} onChange={(justify) => onChange({ justify }, "justify")} label={t("Ask to correct the false statements")} />
       </Group>
     </>
   );
@@ -198,7 +192,7 @@ export function BlankEditor({ b, onChange }: { b: BlankBlock; onChange: OnChange
             {t("Answers:")} <span className="font-medium text-[#248a3d]">{answers.join(" · ")}</span>
           </p>
         )}
-        <Toggle checked={!!b.wordBank} onChange={(wordBank) => onChange({ wordBank }, "wordBank")} label={t("Give the words in a box")} hint={t("The answers are printed mixed up above the text.")} />
+        <Toggle checked={!!b.wordBank} onChange={(wordBank) => onChange({ wordBank }, "wordBank")} label={t("Word box on the paper")} />
         {b.wordBank && (
           <Field label={t("Extra words (wrong answers)")}>
             <TextInput
@@ -254,6 +248,7 @@ export function OpenEditor({ b, onChange, lang }: { b: OpenBlock; onChange: OnCh
   const t = useT();
   const parts = b.parts ?? [];
   const setPart = (i: number, patch: Partial<OpenPart>, field: string) => onChange(patchPart(parts, i, patch), `part${i}-${field}`);
+  const [showContext, setShowContext] = useState(false); // "+ Add data under the question" pressed
   const [armed, setArmed] = useState<number | null>(null); // grabbed by its handle
   const [drag, setDrag] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
@@ -267,31 +262,34 @@ export function OpenEditor({ b, onChange, lang }: { b: OpenBlock; onChange: OnCh
 
   return (
     <>
-      <QuestionBasics b={b} onChange={onChange} lockPoints={parts.length > 0}>
-        <Field label={t("Statement (optional)")} hint={t("Data, a short text or a situation, printed under the question.")}>
-          <RichInput value={b.context ?? ""} placeholder={t("e.g. Let ABC be a right triangle at A…")} onChange={(context) => onChange({ context }, "context")} rows={2} multiline />
-        </Field>
+      <QuestionBasics b={b} onChange={onChange}>
+        {/* The statement (data, a short text) is less used: a small "+ Add data under the question" shows it; one already written shows */}
+        {b.context || showContext ? (
+          <Field label={t("Statement (optional)")}>
+            <RichInput value={b.context ?? ""} placeholder={t("e.g. Let ABC be a right triangle at A…")} onChange={(context) => onChange({ context }, "context")} rows={2} multiline />
+          </Field>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowContext(true)}
+            title={t("Data, a short text or a situation, printed under the question.")}
+            className="-mt-1 flex h-6 items-center gap-1 self-start rounded-[6px] px-1 text-xs font-medium text-accent-strong outline-none hover:bg-accent-soft focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            <Plus size={12} strokeWidth={2.2} aria-hidden />
+            {t("Add data under the question")}
+          </button>
+        )}
       </QuestionBasics>
 
       <Group title={t("Answer")}>
-        <Field group label={t("Answer space")}>
-          <ChoiceGrid value={b.answerStyle ?? "dotted"} onChange={(answerStyle) => onChange({ answerStyle }, "answerStyle")} options={answerStyleOptions(t)} cols={5} />
-        </Field>
-        <Field group label={t("Answer lines")} hint={parts.length ? t("Lines right under the question (often 0 when there are sub-questions).") : undefined}>
+        {/* (no "Answer space" label: the pictures say it, under the Answer heading) */}
+        <div role="group" aria-label={t("Answer space")}>
+          <ChoiceGrid value={b.answerStyle ?? "dotted"} onChange={(answerStyle) => onChange({ answerStyle }, "answerStyle")} options={answerStyleOptions(t)} cols={3} />
+        </div>
+        <Field group label={t("Answer lines")}>
+          {/* (only the − n + box: the 2 / 4 / 8 / 15 buttons did the same job) */}
           <div className="flex items-center gap-1">
-          <Stepper grey value={b.lines} min={0} max={30} title={t("Answer lines")} onChange={(lines) => onChange({ lines }, "lines")} />
-          <span className="flex-1" />
-          {[2, 4, 8, 15].map((n) => (
-            <button
-              key={n}
-              type="button"
-              onClick={() => onChange({ lines: n }, "lines")}
-              aria-pressed={b.lines === n}
-              className={`h-7 min-w-7 rounded-full px-2 text-xs tabular-nums transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent ${b.lines === n ? "bg-accent text-white" : "bg-track text-muted hover:text-ink"}`}
-            >
-              {n}
-            </button>
-          ))}
+            <Stepper grey value={b.lines} min={0} max={30} title={t("Answer lines")} onChange={(lines) => onChange({ lines }, "lines")} />
           </div>
         </Field>
         {(b.lines > 0 || !parts.length) && (
@@ -311,7 +309,6 @@ export function OpenEditor({ b, onChange, lang }: { b: OpenBlock; onChange: OnCh
             {parts.length > 0 && <span className="rounded bg-hover px-1 text-[11px] font-semibold tabular-nums text-ink">{parts.length}</span>}
           </>
         }
-        hint={t("Split the question into parts: a), b)… Each part has its own lines, points and answer.")}
       >
         {parts.length > 0 && (
           <Field group label={t("Numbering")}>

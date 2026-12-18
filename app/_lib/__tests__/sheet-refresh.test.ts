@@ -60,7 +60,8 @@ describe("telling what changed in the exam since the sheet was made", () => {
     const { exam, q3 } = standard();
     const full = change(make(exam), q3.id, { answer: "Tout autre chose." });
     const stale = staleSources(full, sheetOf(full), "answers");
-    expect(stale.map((s) => [s.id, s.n, s.edited])).toEqual([[q3.id, 3, false]]);
+    // (numbered in its exercise: the first question of Exercice 2)
+    expect(stale.map((s) => [s.id, s.n, s.edited])).toEqual([[q3.id, 1, false]]);
     expect(linkReport(full)?.stale).toHaveLength(1);
   });
 
@@ -84,12 +85,14 @@ describe("telling what changed in the exam since the sheet was made", () => {
     expect(staleSources(full, sheetOf(full), "answers")).toEqual([]);
   });
 
-  it("finds every answer after a question that came in before them: their numbers moved", () => {
-    const { exam, q1 } = standard();
+  it("finds every answer after a question that came in before them in its exercise: their numbers moved (the next exercise counts from 1 again)", () => {
+    const { exam, q1, q2 } = standard();
     const full = withExam(make(exam), [...exam.blocks, mcq(80, 1, "Nouvelle ?")]);
     const stale = staleSources(full, sheetOf(full), "answers");
-    expect(stale.map((s) => s.n)).toEqual([2, 3, 4, 5, 6]);
-    expect(stale.some((s) => s.id === q1.id)).toBe(true);
+    expect(stale.map((s) => [s.id, s.n])).toEqual([
+      [q1.id, 2],
+      [q2.id, 3],
+    ]);
   });
 
   it("finds a question that got a sub-question, and one that lost one", () => {
@@ -130,7 +133,7 @@ describe("bringing an answer up to date where it stands", () => {
     const full = refreshStale(change(changeSheet(made, before.id, {}), q3.id, { answer: "Court." }));
     const after = answerOf(full, q3.id);
     expect(after.id).toBe(before.id);
-    expect(plainText(after.text)).toBe("3) Court.");
+    expect(plainText(after.text)).toBe("1) Court.");
     const styled = refreshStale(change(changeSheet(made, before.id, { align: "right" }), q3.id, { answer: "Court." }));
     expect(answerOf(styled, q3.id).align).toBe("right");
   });
@@ -332,12 +335,14 @@ describe("putting a question in its place among the rows", () => {
   });
 
   it("takes the numbers the exam gave: what came after it is renumbered by refreshing", () => {
-    const fresh = mcq(250, 1, "Insérée ?");
+    // (the first question of Exercice 2: those after it in that exercise move down one, Exercice 1 keeps its numbers)
+    const fresh = mcq(320, 1, "Insérée ?");
     const next = addMissing(withExam(made, [...exam.blocks, fresh]));
-    expect(plainText(answerOf(next, fresh.id).text).startsWith("3)")).toBe(true);
-    expect(linkReport(next)?.stale.map((s) => s.n)).toEqual([4, 5, 6]);
+    expect(plainText(answerOf(next, fresh.id).text).startsWith("1)")).toBe(true);
+    expect(linkReport(next)?.stale.map((s) => s.n)).toEqual([2, 3, 4]);
     const renumbered = refreshStale(next);
-    expect(plainText(answerOf(renumbered, q3.id).text).startsWith("4)")).toBe(true);
+    expect(plainText(answerOf(renumbered, q3.id).text).startsWith("2)")).toBe(true);
+    expect(plainText(answerOf(renumbered, q1.id).text).startsWith("1)")).toBe(true);
     expect(linkReport(renumbered)?.stale).toEqual([]);
     expect(linkReport(renumbered)?.diffs).toEqual([]);
   });

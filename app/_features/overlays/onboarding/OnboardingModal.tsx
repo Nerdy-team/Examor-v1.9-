@@ -4,7 +4,6 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Ctx } from "@/app/_features/core/types";
 import {
   applyChrome,
-  buildTypes,
   defaultFooterId,
   defaultHeaderId,
   defaultMarginId,
@@ -12,7 +11,6 @@ import {
   footerTemplates,
   headerTemplates,
   marginMatching,
-  marginTemplates,
   onboardingRequests,
   subscribeOnboarding,
   wantsFooter,
@@ -24,11 +22,10 @@ import { chromeRuleOf } from "@/app/_lib/pageChrome";
 import { templateById } from "@/app/_lib/templates";
 import type { ExamDoc, PageScope } from "@/app/_lib/types";
 import BuildCard from "./cards/BuildCard";
-import MarginCard from "./cards/MarginCard";
 import ChromePicker from "./ChromePicker";
-import ScopePicker from "./ScopePicker";
 
-type Step = "welcome" | "margins" | "structure";
+// (no margins step: a new exam gets the standard margins, changed later in Page → Margins)
+type Step = "welcome" | "structure";
 // "fresh" = no saved exam yet (a new one is created); "existing" = the current exam keeps its content.
 type Mode = "fresh" | "existing";
 type Draft = {
@@ -42,13 +39,15 @@ type Draft = {
 };
 
 const ALL: PageScope = { mode: "all" };
+// (the school, class and name boxes belong on the first page only; the footer — the page number — is on every page)
+const FIRST: PageScope = { mode: "first" };
 const FRESH: Draft = {
   step: "welcome",
   marginId: defaultMarginId,
   build: "header-footer",
   headerId: defaultHeaderId,
   footerId: defaultFooterId,
-  headerScope: ALL,
+  headerScope: FIRST,
   footerScope: ALL,
 };
 
@@ -77,8 +76,14 @@ const chromeOf = (d: Draft): ChromeChoice => ({
   footerScope: d.footerScope,
 });
 
+// Only two choices for the page: with a header (and its page number at the bottom), or a blank page.
+const SIMPLE_BUILDS: { id: BuildType; nameKey: string; recommended?: boolean }[] = [
+  { id: "header-footer", nameKey: "With a header", recommended: true },
+  { id: "none", nameKey: "Blank page" },
+];
+
 const DESCRIPTIONS: Record<BuildType, string> = {
-  "header-footer": "Repeated at the top and bottom of every page.",
+  "header-footer": "The school, class and name boxes at the top of the page.",
   "header-only": "A band repeated at the top of every page.",
   "footer-only": "A band repeated at the bottom of every page.",
   none: "A blank page, with no repeated element.",
@@ -87,24 +92,18 @@ const DESCRIPTIONS: Record<BuildType, string> = {
 // One band's settings (header or footer) in a shaded box, with a small page that shows where the band sits.
 function BandRegion({ title, band, children }: { title: string; band: "top" | "bottom"; children: React.ReactNode }) {
   return (
-    <section aria-label={title} className="mt-4 rounded-2xl bg-subtle p-4 sm:p-5">
-      <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink">
-        <svg width="14" height="18" viewBox="0 0 14 18" aria-hidden="true">
-          <rect x="0.5" y="0.5" width="13" height="17" rx="1.5" fill="#fff" stroke="#cbd5e1" />
-          <rect x="2.5" y={band === "top" ? 2.5 : 12.5} width="9" height="3" rx="1" fill="#4f46e5" />
-        </svg>
-        {title}
-      </h3>
+    // (no title over it: the pictures are the header's styles, right under "With a header")
+    <section aria-label={title} data-band={band} className="mt-4 rounded-2xl bg-subtle p-4 sm:p-5">
       <div className="flex flex-col gap-4">{children}</div>
     </section>
   );
 }
 
-// The setup window, in three steps: welcome (first run only), margins, page structure.
-// It opens on every launch, and again from File → "Configure page layout…".
+// The setup window, in two steps: welcome, then page structure. It opens only for a new exam (the app started with no
+// exam of before), never over an exam that already exists; it can still be reopened with openOnboarding().
 export function OnboardingModal({ ctx }: { ctx: Ctx }) {
   const [mode, setMode] = useState<Mode>(() => (ctx.shell.startedFresh ? "fresh" : "existing"));
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(() => ctx.shell.startedFresh);
   const [draft, setDraft] = useState<Draft>(() => (mode === "fresh" ? FRESH : draftFromDoc(ctx.doc, "welcome")));
   const requests = useSyncExternalStore(subscribeOnboarding, onboardingRequests, () => 0);
   const [seen, setSeen] = useState(requests);
@@ -113,7 +112,7 @@ export function OnboardingModal({ ctx }: { ctx: Ctx }) {
   if (requests !== seen) {
     setSeen(requests);
     setMode("existing");
-    setDraft(draftFromDoc(ctx.doc, "margins"));
+    setDraft(draftFromDoc(ctx.doc, "structure"));
     setOpen(true);
   }
 
@@ -171,13 +170,6 @@ export function OnboardingModal({ ctx }: { ctx: Ctx }) {
 
   if (!open) return null;
   const t = ctx.t;
-  const dots = draft.step === "welcome" ? null : (
-    <div className="flex justify-center gap-2" aria-hidden="true">
-      {[0, 1].map((i) => (
-        <span key={i} className={`size-2 rounded-full ${i === (draft.step === "margins" ? 0 : 1) ? "bg-indigo-600" : "bg-slate-300"}`} />
-      ))}
-    </div>
-  );
   const linkBtn = "text-sm font-medium text-indigo-700 underline-offset-2 hover:underline";
   const primaryBtn = "rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-40";
 
@@ -187,8 +179,8 @@ export function OnboardingModal({ ctx }: { ctx: Ctx }) {
     body = (
       <div className="flex flex-col items-center gap-6 py-4 text-center">
         <h2 className="text-2xl font-bold text-ink">{t("Welcome to Nerdy")}</h2>
-        <p className="max-w-xl text-sm leading-relaxed text-muted">
-          {t("Two quick choices will set up your paper: the margins, then the page structure. You can change everything later.")}
+        <p className="max-w-xl text-base leading-relaxed text-muted">
+          {t("One quick choice will set up your paper. You can change everything later.")}
         </p>
         <svg width="120" height="160" viewBox="0 0 120 160" aria-hidden="true" className="mt-2">
           <rect x="1.5" y="1.5" width="117" height="157" rx="6" fill="#fff" stroke="#0071e3" strokeWidth="2.5" />
@@ -207,33 +199,10 @@ export function OnboardingModal({ ctx }: { ctx: Ctx }) {
     );
     footer = (
       <>
-        <button type="button" onClick={cancel} className={linkBtn}>
-          {t("Custom")}
-        </button>
-        <button type="button" data-autofocus onClick={() => go("margins")} className={primaryBtn}>
-          {t("Get started")}
-        </button>
-      </>
-    );
-  } else if (draft.step === "margins") {
-    body = (
-      <>
-        <h2 className="text-2xl font-bold text-ink">{t("Choose a margin")}</h2>
-        <p className="mb-6 mt-1 text-sm text-muted">{t("Pick the printable area of your pages.")}</p>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {marginTemplates.map((m) => (
-            <MarginCard key={m.id} ctx={ctx} template={m} selected={draft.marginId === m.id} onSelect={() => setDraft((d) => ({ ...d, marginId: m.id }))} />
-          ))}
-        </div>
-      </>
-    );
-    footer = (
-      <>
-        <button type="button" onClick={cancel} className={linkBtn}>
-          {t("Custom")}
-        </button>
+        {/* (no "Custom" link: it was not clear what it did — ✕ still closes the window on a blank page) */}
+        <span />
         <button type="button" data-autofocus onClick={() => go("structure")} className={primaryBtn}>
-          {t("Next")}
+          {t("Get started")}
         </button>
       </>
     );
@@ -241,9 +210,8 @@ export function OnboardingModal({ ctx }: { ctx: Ctx }) {
     body = (
       <>
         <h2 className="text-2xl font-bold text-ink">{t("Page structure")}</h2>
-        <p className="mb-6 mt-1 text-sm text-muted">{t("Choose what each page carries, and on which pages.")}</p>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {buildTypes.map((b) => (
+        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {SIMPLE_BUILDS.map((b) => (
             <BuildCard
               key={b.id}
               ctx={ctx}
@@ -260,22 +228,19 @@ export function OnboardingModal({ ctx }: { ctx: Ctx }) {
         {/* Law of common region: each band gets one shaded box holding everything about it (where it goes, what it looks like). */}
         {wantsHeader(draft.build) && (
           <BandRegion title={t("Header")} band="top">
-            <ScopePicker ctx={ctx} name="header-scope" label="Pages" scope={draft.headerScope} onChange={(headerScope) => setDraft((d) => ({ ...d, headerScope }))} />
             <ChromePicker ctx={ctx} label="Style" items={headerTemplates} value={draft.headerId} onChange={(headerId) => setDraft((d) => ({ ...d, headerId }))} />
           </BandRegion>
         )}
         {wantsFooter(draft.build) && (
           <BandRegion title={t("Footer")} band="bottom">
-            <ScopePicker ctx={ctx} name="footer-scope" label="Pages" scope={draft.footerScope} onChange={(footerScope) => setDraft((d) => ({ ...d, footerScope }))} />
             <ChromePicker ctx={ctx} label="Text" items={footerTemplates} value={draft.footerId} onChange={(footerId) => setDraft((d) => ({ ...d, footerId }))} />
           </BandRegion>
         )}
-        <p className="mt-4 text-xs text-muted">{t("You can edit the header and footer later in the Properties panel.")}</p>
       </>
     );
     footer = (
       <>
-        <button type="button" onClick={() => go("margins")} className={linkBtn}>
+        <button type="button" onClick={() => go("welcome")} className={linkBtn}>
           {t("Back")}
         </button>
         <button type="button" data-autofocus onClick={() => finish(draft)} className={primaryBtn}>
@@ -318,7 +283,6 @@ export function OnboardingModal({ ctx }: { ctx: Ctx }) {
         <div className="min-h-0 flex-1 overflow-y-auto py-6">{body}</div>
 
         <div className="-mx-6 flex flex-col gap-5 border-t border-line px-6 pt-5 sm:-mx-8 sm:px-8">
-          {dots}
           <div className="flex items-center justify-between gap-3">{footer}</div>
         </div>
       </div>

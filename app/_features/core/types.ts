@@ -43,6 +43,8 @@ export type Shell = {
   setMeta: (patch: Partial<ExamMeta>, key?: string) => void;
   setFullMark: (value: number) => void; // what the exam is graded out of (10, 20…): the setting and the headers together
   selected: Block | undefined;
+  // What is selected on the page itself (`selected` also keeps the block whose properties stay in the right panel after a click on an empty spot)
+  pageSelected: Block | undefined;
   numbers: Map<string, number>;
   // The whole file: the exam and its correction sheet (`ctx.doc` is the one shown). For what concerns both: the print preview, the history.
   fullDoc: ExamDoc;
@@ -249,12 +251,15 @@ export type Feature<TConfig = unknown> = {
   separatorBefore?: boolean; // menu item: line above it
   heading?: string; // menu item: small section title above it (English key, translated)
   checked?: (ctx: Ctx) => boolean; // menu item: shows a check mark
+  submenu?: string; // menu item: folded with its neighbours of the same name under one row (English key, translated)
+  switch?: boolean; // menu item: an on/off switch (from `checked`) instead of a check mark
   // Where a click on the feature's left-panel row leads:
   // 'canvas' (default) runs it, 'left-panel' opens its `library`, 'inspector' opens `renderInspector`
   // in the right panel and leaves the left panel where it is. An inspector feature has no create / run.
   target?: 'canvas' | 'left-panel' | 'inspector';
   renderInspector?: (p: { ctx: Ctx }) => ReactNode; // required with target: 'inspector'
   followsSelection?: boolean; // inspector: stays open while blocks are selected (it works on the selection)
+  subTools?: Feature[]; // left panel: kinds of the same tool folded under its row (an arrow opens them), e.g. Table → Free table, Table Studio
 };
 
 // An ordered list of features with a label.

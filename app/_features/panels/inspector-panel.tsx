@@ -16,6 +16,8 @@ export const inspectorPanel: Feature = {
       <>
       <Inspector
         block={block}
+        // (the panel stays loaded while it is slid away: a new key each time the block is selected or let go)
+        selectKey={`${block?.id}:${shell.pageSelected ? "on" : "held"}`}
         keyboardOpen={shell.mathKeyboard}
         onToggleKeyboard={() => shell.toggleMathKeyboard()}
         onInsertBelow={shell.insertBelow}

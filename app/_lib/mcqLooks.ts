@@ -12,11 +12,11 @@ export const mcqLook = (b: Pick<McqBlock, "look">): McqLook => b.look ?? "simple
 
 const ROMAN = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii"];
 
-/** What is written before an option: "A)", "أ)", "a)", "1)", "i)", "•", "–", or nothing. */
+/** What is written before an option: "a)" (French, the default: capitals were dropped), "أ)", "1)", "i)", "•", "–", or nothing. */
 export function mcqLabel(numbering: McqNumbering | undefined, i: number, lang: Lang): string {
   switch (numbering ?? "letters") {
     case "letters":
-      return `${optionLabel(i, lang)})`;
+      return `${lang === "ar" ? optionLabel(i, lang) : String.fromCharCode(97 + i)})`;
     case "upper":
       return `${String.fromCharCode(65 + i)})`;
     case "lower":
