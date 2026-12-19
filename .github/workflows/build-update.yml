@@ -1,0 +1,74 @@
+# Builds a Nerdy update on GitHub's Windows machine, signs it with the team's update key and uploads it to the activation
+# server, where it waits as READY until a team member releases it from the key maker (test keys first, then everyone).
+# Started by the key maker's "Build new version" (through the server), or by hand: Actions -> Build Nerdy update -> Run
+# workflow. Always builds the branch main. The installer goes to our server only: nothing is kept on GitHub.
+#
+# Repository secrets (Settings -> Secrets and variables -> Actions):
+#   TAURI_SIGNING_PRIVATE_KEY   the text of licences/nerdy-update.key (the update key; its public half is in tauri.conf.json)
+#   NERDY_BUILD_TOKEN           the text of licences/build-token.txt (the server's BUILD_TOKEN)
+# How it works and how to run it on a team computer: scripts/update/README.md.
+name: Build Nerdy update
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version number, like 1.0.1 (each build a new number)"
+        required: true
+        type: string
+      by:
+        description: "Who asked for it (shown in the key maker's history)"
+        required: false
+        type: string
+        default: ""
+      no_upload:
+        description: "Only check that it builds (nothing is uploaded)"
+        required: false
+        type: boolean
+        default: false
+
+# one build at a time
+concurrency:
+  group: build-update
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install
+        run: npm ci
+
+      - name: Build, sign and upload
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+          BY: ${{ inputs.by }}
+          NO_UPLOAD: ${{ inputs.no_upload }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+          NERDY_BUILD_TOKEN: ${{ secrets.NERDY_BUILD_TOKEN }}
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: |
+          args=(--version "$VERSION" --by "${BY:-github}" --commit "$GITHUB_SHA")
+          if [ "$NO_UPLOAD" = "true" ]; then args+=(--no-upload); fi
+          node scripts/update/publish.mjs "${args[@]}"

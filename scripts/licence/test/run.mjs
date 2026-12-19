@@ -1,7 +1,7 @@
 // Runs the licence tests one after the other and sums them up. Throwaway keys only: the real keys and server are never used.
 //   npm run test:licence                     the app's licence code (vitest + cargo), the server, the key maker, the team
-//   npm run test:licence -- --desktop        + the real desktop app, and a real installed copy updating itself (Windows,
-//                                            builds them: several minutes)
+//   npm run test:licence -- --desktop        + the real desktop app, a real installed copy updating itself, the updates'
+//                                            build script (Windows, builds them: several minutes)
 //   npm run test:licence -- --only team,server
 //   npm run test:licence -- --shots <folder> screenshots of the key maker, the team and the app
 import { spawnSync } from "node:child_process";
@@ -25,9 +25,12 @@ const ALL = [
   ["team", "two team computers sharing the list", "node", [join(REPO, "scripts/licence/test/team.e2e.mjs"), ...withShots]],
   ["desktop", "the real desktop app, two pretend computers", "node", [join(REPO, "scripts/licence/test/desktop.e2e.mjs"), ...withShots]],
   ["desktop-update", "a real installed test copy updating itself and going back", "node", [join(REPO, "scripts/licence/test/update-desktop.e2e.mjs")]],
+  ["build-publish", "the updates' build script: a real release build uploaded to a local server", "node", [join(REPO, "scripts/licence/test/publish.e2e.mjs")]],
 ];
 const only = opt("--only")?.split(",");
-const chosen = ALL.filter(([name]) => (only ? only.includes(name) : !name.startsWith("desktop") || args.includes("--desktop")));
+// the long ones (they build the app): only with --desktop
+const LONG = ["desktop", "desktop-update", "build-publish"];
+const chosen = ALL.filter(([name]) => (only ? only.includes(name) : !LONG.includes(name) || args.includes("--desktop")));
 if (!chosen.length) {
   console.log("Nothing to run. Names: " + ALL.map(([n]) => n).join(", "));
   process.exit(1);
