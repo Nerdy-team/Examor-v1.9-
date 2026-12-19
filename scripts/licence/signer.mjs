@@ -121,8 +121,9 @@ function lockedFile(key, pw) {
 export const INFO = ["phone", "contact", "wilaya", "school", "subject", "level", "payment", "amount", "receipt", "note"];
 // by: the computer that made the key; edited: the last change of the info (or of `deleted`); synced: the edit the team's
 // shared list (the activation server) already has ("" = still to send); deleted: "" = in the list, the time it went to the
-// bin, or "forever" (kept here only until the team's list has it, then dropped)
-const COLUMNS = ["made", "name", "id", "from", "until", ...INFO, "key", "by", "edited", "synced", "deleted"];
+// bin, or "forever" (kept here only until the team's list has it, then dropped); test: "1" = a test key (the Test keys
+// list: a key that works like any other, made to try Nerdy, not sold), "" = a teacher's key
+const COLUMNS = ["made", "name", "id", "from", "until", ...INFO, "key", "by", "edited", "synced", "deleted", "test"];
 
 /** one line of text, at most 300 characters */
 const clean = (v) => String(v ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, 300);
@@ -154,9 +155,10 @@ function writeRows(rows) {
 /**
  * Makes and checks a key. `from` / `until` "YYYY-MM-DD" (from defaults to today, until to from + `months`, default 12);
  * `id` (16 hex digits) only for a renewal, which keeps the key's id so the computer it is tied to carries over; the INFO
- * fields are kept in the list; `record` false = a test key, not written to the list.
+ * fields are kept in the list; `test` true = a test key (kept in the list, marked as a test key); `record` false = written
+ * nowhere (the automated tests' keys).
  */
-export function issueKey(privateKey, { id, name, from, months = 12, until, record = true, ...rest }) {
+export function issueKey(privateKey, { id, name, from, months = 12, until, record = true, test = false, ...rest }) {
   if (id !== undefined && id !== "" && !/^[0-9a-f]{16}$/i.test(String(id))) throw new Error("a key id has 16 hex digits");
   const keyId = id ? Buffer.from(String(id), "hex") : randomBytes(8);
   const issued = from ? dayOf(from) : dayOf(new Date());
@@ -168,7 +170,7 @@ export function issueKey(privateKey, { id, name, from, months = 12, until, recor
   if (!verify(null, back.payload, createPublicKey(privateKey), back.signature)) throw new Error("the new key does not verify");
   const info = parsePayload(back.payload);
   const made = new Date().toISOString();
-  const row = { made, name: info.name, id: info.id, from: dateOf(info.issued), until: dateOf(info.expires), ...pickInfo(rest), key, by: clean(hostname()).slice(0, 60), edited: made, synced: "" };
+  const row = { made, name: info.name, id: info.id, from: dateOf(info.issued), until: dateOf(info.expires), ...pickInfo(rest), key, by: clean(hostname()).slice(0, 60), edited: made, synced: "", deleted: "", test: test ? "1" : "" };
   if (record) {
     const { head, rows } = readRows();
     if (head.join() === COLUMNS.join()) {
@@ -209,6 +211,18 @@ function setDeleted({ key, made }, which, deleted) {
   if (lines.length) writeRows(rows);
   return lines.length;
 }
+/** moves the key (all its lines) to the Test keys list (`on` true) or to the Teachers list; -> how many lines */
+export function setTest({ key, made }, on) {
+  const { rows } = readRows();
+  const row = rows.find((r) => r.key === key && r.made === made);
+  if (!row) throw new Error("this key is no longer in the list");
+  const at = new Date().toISOString();
+  const lines = rows.filter((r) => r.id === row.id && r.deleted !== "forever" && (r.test === "1") !== !!on);
+  for (const r of lines) Object.assign(r, { test: on ? "1" : "", edited: at });
+  if (lines.length) writeRows(rows);
+  return lines.length;
+}
+
 /** puts the key (all its lines) in the bin */
 export const deleteLine = (line) => setDeleted(line, (r) => !r.deleted, "now");
 /** takes the key back out of the bin */
@@ -233,16 +247,20 @@ export function emptyBin() {
 const lineOf = (r) => `${r.made}|${r.id}`;
 const editedOf = (r) => r.edited || r.made;
 
+// the test mark travels in the line's info: the server keeps every short info field as it is
+const infoOut = (r) => ({ ...pickInfo(r), test: r.test === "1" ? "1" : "" });
+const testOf = (s) => (s.info?.test === "1" ? "1" : "");
+
 /** the lines to send to the shared list (made or changed here since the last sync) */
 export function salesToSend() {
   return readRows()
     .rows.filter((r) => r.id && r.made && r.synced !== editedOf(r))
-    .map((r) => ({ made: r.made, id: r.id, name: r.name, from: r.from, until: r.until, key: r.key, by: r.by ?? "", edited: editedOf(r), deleted: r.deleted ?? "", info: pickInfo(r) }));
+    .map((r) => ({ made: r.made, id: r.id, name: r.name, from: r.from, until: r.until, key: r.key, by: r.by ?? "", edited: editedOf(r), deleted: r.deleted ?? "", info: infoOut(r) }));
 }
 
 /**
- * Merges the shared list into keys-issued.csv: new lines are added, a newer edit replaces the info (and the bin state)
- * here. A line deleted forever in the team's list is dropped here (forever is final, whatever this computer had).
+ * Merges the shared list into keys-issued.csv: new lines are added, a newer edit replaces the info (and the bin state,
+ * and the test mark) here. A line deleted forever in the team's list is dropped here (forever is final, whatever this computer had).
  */
 export function mergeShared(shared) {
   const { rows } = readRows();
@@ -258,10 +276,10 @@ export function mergeShared(shared) {
         changed = true;
       }
     } else if (!local) {
-      here.set(lineOf(s), { made: s.made, name: clean(s.name), id: s.id, from: clean(s.from), until: clean(s.until), ...pickInfo(s.info), key: clean(s.key), by: clean(s.by), edited: s.edited, synced: s.edited, deleted: deletedOf(s) });
+      here.set(lineOf(s), { made: s.made, name: clean(s.name), id: s.id, from: clean(s.from), until: clean(s.until), ...pickInfo(s.info), key: clean(s.key), by: clean(s.by), edited: s.edited, synced: s.edited, deleted: deletedOf(s), test: testOf(s) });
       changed = true;
     } else if (s.edited > editedOf(local)) {
-      Object.assign(local, pickInfo(s.info), { edited: s.edited, synced: s.edited, deleted: deletedOf(s) });
+      Object.assign(local, pickInfo(s.info), { edited: s.edited, synced: s.edited, deleted: deletedOf(s), test: testOf(s) });
       changed = true;
     } else if (s.edited === editedOf(local) && local.synced !== s.edited) {
       local.synced = s.edited;

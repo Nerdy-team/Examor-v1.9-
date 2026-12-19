@@ -148,6 +148,36 @@ try {
   t.ok(!(await bp.textContent("#binRows")).includes("Karim Haddad") && !readFileSync(join(B, "keys-issued.csv"), "utf8").includes("Karim"), "deleted forever on A: gone from B's Bin and B's file");
   t.ok(lines(A) === 2 && lines(B) === 2, `both computers now have the same 2 lines (A ${lines(A)}, B ${lines(B)})`);
 
+  // test keys are shared as test keys; moving one between the lists on B reaches A
+  await a.click("[data-tab=sold]");
+  await a.click("#newOne").catch(() => {});
+  await a.fill("#name", "Trial Shared");
+  await a.check("#test");
+  await a.click("#makeBtn");
+  await a.waitForSelector("#result:not([hidden])");
+  await a.waitForFunction(() => document.querySelector("#testCount").textContent === "1");
+  await settled(a);
+  await refresh(bp);
+  t.ok((await bp.textContent("#testCount")) === "1" && !(await rows(bp)).some((r) => r.includes("Trial Shared")), "A's test key reaches B as a test key, not in B's Teachers");
+  await bp.click("[data-tab=tests]");
+  t.ok((await rows(bp)).some((r) => r.includes("Trial Shared")), "B's Test keys list shows it");
+  await bp.click("#rows tr.row:has-text('Trial Shared')");
+  await bp.waitForSelector("tr.more");
+  await bp.click("tr.more >> text=Move to Teachers");
+  await bp.waitForFunction(() => document.querySelector("#testCount").textContent === "");
+  await settled(bp);
+  await refresh(a);
+  await a.click("[data-tab=sold]");
+  t.ok((await a.textContent("#testCount")) === "" && (await rows(a)).some((r) => r.includes("Trial Shared")), "moved to Teachers on B: A has it in Teachers");
+  await a.click("#rows tr.row:has-text('Trial Shared')");
+  await a.waitForSelector("tr.more");
+  await a.click("tr.more >> text=Mark as test key");
+  await a.waitForFunction(() => document.querySelector("#testCount").textContent === "1");
+  await settled(a);
+  await refresh(bp);
+  t.ok((await bp.textContent("#testCount")) === "1", "marked as a test key on A: B counts it in Test keys again");
+  await bp.click("[data-tab=sold]");
+
   // without the private key, nobody reads the list
   const req = JSON.stringify({ action: "sales-sync", ts: Date.now() });
   const other = await post(server.url + "/v1/admin", { req, sig: sign(null, Buffer.from("nerdy-admin-v1:" + req), generateKeyPairSync("ed25519").privateKey).toString("base64url") });

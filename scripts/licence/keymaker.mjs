@@ -18,7 +18,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LICENCES, SALES, SETTINGS } from "./folder.mjs";
 import { MAX_NAME } from "./format.mjs";
-import { INFO, MIN_PASSWORD, adminRequest, changePassword, deleteLine, emptyBin, forgetLine, inspectKey, issueKey, keyFileState, mergeShared, readSales, restoreLine, salesToSend, setPassword, unlockKey, updateInfo } from "./signer.mjs";
+import { INFO, MIN_PASSWORD, adminRequest, changePassword, deleteLine, emptyBin, forgetLine, inspectKey, issueKey, keyFileState, mergeShared, readSales, restoreLine, salesToSend, setPassword, setTest, unlockKey, updateInfo } from "./signer.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PAGE = resolve(here, "keymaker.html");
@@ -158,7 +158,8 @@ const api = {
     writeFileSync(SETTINGS, JSON.stringify({ ...saved, server: url }, null, 2));
     return state();
   },
-  issue: (body) => ({ key: issueKey(unlocked(), body) }),
+  // (every key made here is kept: a test key in the Test keys list)
+  issue: (body) => ({ key: issueKey(unlocked(), { ...body, record: true, test: body?.test === true }) }),
   sales: () => (unlocked(), { rows: readSales(), pending: salesToSend().length }),
   update: (body) => (unlocked(), { row: updateInfo(body) }),
   inspect: ({ key }) => (unlocked(), inspectKey(key)),
@@ -180,6 +181,7 @@ const api = {
   restore: async (line) => (unlocked(), binned(restoreLine(line))),
   forget: async (line) => (unlocked(), binned(forgetLine(line))),
   emptyBin: async () => (unlocked(), binned(emptyBin())),
+  markTest: async (line) => (unlocked(), binned(setTest(line, line?.test === true))),
 };
 async function binned(lines) {
   return { lines, shared: await syncShared() };

@@ -32,6 +32,15 @@ A `licences` folder somewhere else also works: set `NERDY_LICENCES=<folder>`. Th
 - `keys-issued.csv` is this computer's copy of the list: it can be opened in Excel (close Excel before making a key).
 - Free, Block and History act on the server, so they need internet.
 
+## Test keys
+
+- Tick **Test key** before **Generate key** for a key made to try Nerdy (a demo, a co-worker, a teacher's trial). It works exactly like a sold key, so it is kept: in the **Test keys** tab, not with the teachers. The number on the tab is how many there are; the chips above the list count how many are activated, ending soon, ended or blocked.
+- A test key has every action of a teacher's key: Copy, Renew (the renewal stays a test key unless you untick the box), Edit info, Free, Block, History, Delete (to the Bin, marked **Test**).
+- **Move to Teachers** (in an open test key) moves it to the Teachers list, for example when the teacher buys; **Mark as test key** moves a teacher's key the other way. A renewed key moves with all its lines.
+- Test keys are shared with the team like the Teachers list (the mark travels in the line's info: the server needs no change). A co-worker's key maker must be up to date to show them apart: the desktop icon updates it when it opens.
+- Test keys made before this existed were not kept anywhere, so they are not in the list. Pasting one in **Check a key** shows whether it is activated.
+- `issue.mjs --test` makes a test key from the terminal; `--no-record` still writes nothing (the automatic tests use it).
+
 ## Deleting a key (the Bin)
 
 - **Delete** (in a teacher's open line) puts the key in the **Bin** tab and stops it working: if Nerdy is open and online on the teacher's computer it loses the licence within seconds, otherwise at its next start online. A renewed key goes to the Bin with its older lines (one key, one teacher).

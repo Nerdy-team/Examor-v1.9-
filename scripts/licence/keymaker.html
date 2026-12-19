@@ -102,6 +102,7 @@
   .badge.soon { background: #fff1db; color: var(--warn); }
   .badge.ended, .badge.blocked { background: #fde8e6; color: var(--bad); }
   .badge.off { background: var(--soft); color: var(--muted); }
+  .badge.test { background: #fff1db; color: var(--warn); margin-left: 6px; vertical-align: 1px; }
   .code { font-family: var(--mono); font-size: 12px; }
   .empty { color: var(--muted); text-align: center; padding: 40px 10px; }
   .binhead { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; color: var(--muted); font-size: 13px; }
@@ -221,7 +222,7 @@
       <div class="summary" id="summary"></div>
       <label for="note">Note</label>
       <input class="field" id="note" dir="auto">
-      <label class="check"><input type="checkbox" id="test"> Test key: not written to the list</label>
+      <label class="check"><input type="checkbox" id="test"> Test key: kept in the Test keys list, not with the teachers</label>
       <button class="btn primary make" id="makeBtn" disabled>Generate key</button>
       <button type="button" class="btn ghost small" id="cancelRenew" hidden style="margin-top:8px">Cancel the renewal</button>
       <div class="error" id="issueError"></div>
@@ -241,6 +242,7 @@
   <section class="card">
     <div class="tabs">
       <button class="on" data-tab="sold">Teachers<span class="count" id="soldCount"></span></button>
+      <button data-tab="tests">Test keys<span class="count" id="testCount"></span></button>
       <button data-tab="inspect">Check a key</button>
       <button data-tab="bin">Bin<span class="count" id="binCount"></span></button>
       <div class="grow"></div>
@@ -254,7 +256,7 @@
       </div>
       <div class="chips" id="chips"></div>
       <table>
-        <thead><tr><th>Teacher</th><th>Activation</th><th>Works until</th></tr></thead>
+        <thead><tr><th id="whoHead">Teacher</th><th>Activation</th><th>Works until</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
       <div class="empty" id="empty" hidden></div>
@@ -569,7 +571,7 @@ $("issueForm").onsubmit = async (e) => {
   $("issueError").textContent = "";
   $("makeBtn").disabled = true;
   try {
-    const body = { name: $("name").value, from: $("from").value, record: !$("test").checked, payment };
+    const body = { name: $("name").value, from: $("from").value, test: $("test").checked, payment };
     for (const f of INFO_FIELDS) body[f] = $(f).value;
     if (renewing) body.id = renewing.id;
     if (months === "until") body.until = $("until").value;
@@ -580,12 +582,14 @@ $("issueForm").onsubmit = async (e) => {
     const k = out.key;
     $("issueForm").hidden = true;
     $("result").hidden = false;
-    $("result").classList.toggle("test", !k.recorded);
+    const testKey = k.test === "1";
+    $("result").classList.toggle("test", testKey);
     $("resWho").textContent = k.name;
-    $("resMeta").textContent = `${nice(k.from)} → ${nice(k.until)}` + (renewing ? " · renewal: works on the same computer" : "") + (k.recorded ? " · added to the list" : " · test key, not recorded");
+    $("resMeta").textContent = `${nice(k.from)} → ${nice(k.until)}` + (renewing ? " · renewal: works on the same computer" : "") + (testKey ? " · added to Test keys" : " · added to the list");
     $("resKey").textContent = k.key;
     renewing = null;
-    if (k.recorded) loadSales().then(() => net !== "no-server" && loadStatuses()); // shared with the team when online
+    showTab(testKey ? "tests" : "sold");
+    loadSales().then(() => net !== "no-server" && loadStatuses()); // shared with the team when online
     $("copyKey").focus();
   } catch (err) { $("issueError").textContent = err.message; }
   finally { refresh(); }
@@ -600,7 +604,7 @@ function fill(row, renew = false) {
   $("name").value = row.name || "";
   for (const f of INFO_FIELDS) $(f).value = renew && ["amount", "receipt"].includes(f) ? "" : row[f] || "";
   payment = renew ? "" : row.payment || "";
-  $("test").checked = false;
+  $("test").checked = renew && row.test === "1"; // (a test key's renewal stays a test key, unless unticked)
   $("name").readOnly = renew; // the name is in the key: a renewal keeps it (a new name needs a new key)
   if (renew) {
     // renewed early: the new year follows the old one; renewed late: it starts today
@@ -649,8 +653,12 @@ async function loadStatuses() {
 }
 $("refreshBtn").onclick = loadStatuses;
 
-/** the lines in the Teachers list (not in the bin) */
-const kept = () => sales.filter((r) => !r.deleted);
+// Teachers and Test keys: one list each, shown the same way (test keys work like any key: made to try Nerdy, not sold)
+let kind = "sold";     // the list shown: "sold" (Teachers) or "tests" (Test keys)
+const isTest = (r) => r.test === "1";
+const keptOf = (k) => sales.filter((r) => !r.deleted && isTest(r) === (k === "tests"));
+/** the lines of the list shown (not in the bin) */
+const kept = () => keptOf(kind);
 
 /** a line whose key was renewed (a later key with the same id) */
 const renewed = (r) => sales.some((s) => s.id === r.id && s.until > r.until);
@@ -713,7 +721,8 @@ function draw() {
     const o = online[r.id];
     return [r.name, ...INFO_FIELDS.map((f) => r[f]), r.payment, r.until, r.key, r.by, o && o.machine].join(" ").toLowerCase().includes(q);
   });
-  $("soldCount").textContent = kept().length ? String(kept().length) : "";
+  for (const [k, id] of [["sold", "soldCount"], ["tests", "testCount"]]) $(id).textContent = keptOf(k).length ? String(keptOf(k).length) : "";
+  $("whoHead").textContent = kind === "tests" ? "Test key" : "Teacher";
   const body = $("rows");
   body.textContent = "";
   for (const r of rows) {
@@ -729,7 +738,7 @@ function draw() {
     if (open) body.append(details(r));
   }
   $("empty").hidden = rows.length > 0;
-  $("empty").textContent = kept().length ? "Nothing matches." : "No key yet. Each key you generate (not a test key) is added here.";
+  $("empty").textContent = kept().length ? "Nothing matches." : kind === "tests" ? "No test key yet. Tick \u201cTest key\u201d when you generate one." : "No key yet. Each key you generate (not a test key) is added here.";
   drawBin();
 }
 $("search").oninput = draw;
@@ -752,6 +761,7 @@ function details(r) {
     btn("Copy key", () => copy(r.key, "Key"), "primary"),
     btn("Renew", () => fill(r, true)),
     btn("Edit info", () => edit(r)),
+    isTest(r) ? btn("Move to Teachers", () => markTest(r, false)) : btn("Mark as test key", () => markTest(r, true)),
     a.kind === "on" ? btn("Free this key", () => free(r)) : null,
     net === "ok" ? (a.kind === "blocked" ? btn("Unblock", () => block(r, false)) : btn("Block", () => block(r, true), "danger")) : null,
     net === "ok" ? btn("History", () => history(r)) : null,
@@ -818,6 +828,15 @@ function edit(r) {
   box.querySelector("#e_phone").focus();
 }
 
+/** moves a key (all its lines) between the Teachers list and the Test keys list; shared with the team */
+async function markTest(r, on) {
+  const out = await call("markTest", { key: r.key, made: r.made, test: on });
+  if (out.error) return toast("Could not move it: " + out.error);
+  openRow = null;
+  toast(on ? "Moved to Test keys" : "Moved to Teachers");
+  loadSales().then(() => net !== "no-server" && loadStatuses());
+}
+
 // ---- the bin ----
 // A deleted key goes to the Bin with its older (renewed) lines and stops working: the activation server refuses it and
 // rings the teacher's Nerdy if it is open. Shared with the team like the list.
@@ -871,7 +890,7 @@ function drawBin() {
     // "stopped" once the team's list has it and the server refuses the key; until then it waits for this computer to be online
     const state = net === "ok" && o && o.deleted ? el("span", { class: "badge blocked" }, "Not working") : el("span", { class: "badge off" }, "Stops once online");
     body.append(el("tr", {},
-      el("td", { class: "name" }, el("b", { dir: "auto" }, r.name), sub ? el("small", { dir: "auto" }, sub) : null),
+      el("td", { class: "name" }, el("b", { dir: "auto" }, r.name), isTest(r) ? el("span", { class: "badge test" }, "Test") : null, sub ? el("small", { dir: "auto" }, sub) : null),
       el("td", { class: "state" }, nice(r.deleted), el("br"), state),
       el("td", { class: "binacts" }, btn("Restore", () => restore(r)), btn("Delete forever", () => forget(r), "danger")),
     ));
@@ -879,14 +898,22 @@ function drawBin() {
 }
 
 // ---- tabs and checking a key ----
+function showTab(tab) {
+  for (const x of $("app").querySelectorAll(".tabs button[data-tab]")) x.classList.toggle("on", x.dataset.tab === tab);
+  $("tabSold").hidden = tab !== "sold" && tab !== "tests"; // (Teachers and Test keys share the list's view)
+  $("tabInspect").hidden = tab !== "inspect";
+  $("tabBin").hidden = tab !== "bin";
+  if ((tab === "sold" || tab === "tests") && tab !== kind) {
+    kind = tab;
+    filter = "all";
+    openRow = null;
+    draw();
+  }
+  if (tab === "inspect") $("inspectKey").focus();
+}
 $("app").querySelector(".tabs").onclick = (e) => {
   const b = e.target.closest("button[data-tab]");
-  if (!b) return;
-  for (const x of b.parentElement.querySelectorAll("button[data-tab]")) x.classList.toggle("on", x === b);
-  $("tabSold").hidden = b.dataset.tab !== "sold";
-  $("tabInspect").hidden = b.dataset.tab !== "inspect";
-  $("tabBin").hidden = b.dataset.tab !== "bin";
-  if (b.dataset.tab === "inspect") $("inspectKey").focus();
+  if (b) showTab(b.dataset.tab);
 };
 $("inspectKey").oninput = async () => {
   const out = $("inspectOut");
@@ -902,7 +929,7 @@ $("inspectKey").oninput = async () => {
   add("Works", el("span", {}, `${nice(r.from)} → ${nice(r.until)} `, untilBadge(r.until)));
   add("Key id", el("span", { class: "code" }, r.id));
   const sold = sales.find((s) => s.key.replace(/\s+/g, "") === text.replace(/\s+/g, ""));
-  add("In your list", sold ? "Yes, made " + nice(sold.made) : sales.some((s) => s.id === r.id) ? "Another key with the same id (a renewal) is" : "No");
+  add("In your list", sold ? (isTest(sold) ? "Yes, a test key, made " : "Yes, made ") + nice(sold.made) : sales.some((s) => s.id === r.id) ? "Another key with the same id (a renewal) is" : "No");
   const st = el("span", {}, "Asking the server…");
   add("Activation", st);
   out.append(dl);

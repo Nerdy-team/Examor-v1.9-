@@ -185,6 +185,88 @@ try {
   t.ok(!readFileSync(join(folder, "keys-issued.csv"), "utf8").includes("أحمد"), "Empty bin: the lines are gone");
   await page.click("[data-tab=sold]");
 
+  // Test keys: kept in their own list, counted, with every action of a teacher's key
+  const count = (id) => page.textContent("#" + id);
+  const teachersBefore = await count("soldCount");
+  await page.click("#newOne");
+  await page.fill("#name", "Trial Teacher");
+  await page.fill("#wilaya", "16 Alger");
+  await page.check("#test");
+  t.ok((await page.textContent("#makeBtn")) === "Generate test key", "ticking Test key says Generate test key");
+  await page.click("#makeBtn");
+  await page.waitForSelector("#result:not([hidden])");
+  const trial = await page.textContent("#resKey");
+  t.ok((await page.textContent("#resMeta")).includes("added to Test keys"), "a test key is added to Test keys");
+  await page.waitForFunction(() => document.querySelector("#testCount").textContent === "1");
+  t.ok((await page.getAttribute("[data-tab=tests]", "class")) === "on" && (await page.textContent("#whoHead")) === "Test key", "the Test keys tab opens with it, counted: 1");
+  t.ok((await count("soldCount")) === teachersBefore, "the Teachers count does not change");
+  t.ok((await page.textContent("#rows")).includes("Trial Teacher"), "the test key is listed");
+  const trialLine = readFileSync(join(folder, "keys-issued.csv"), "utf8").split("\n").find((l) => l.includes("Trial Teacher"));
+  t.ok(trialLine && trialLine.trim().endsWith('"1"'), "keys-issued.csv keeps it, marked as a test key");
+  await page.click("[data-tab=sold]");
+  t.ok(!(await page.textContent("#rows")).includes("Trial Teacher"), "it is not in Teachers");
+  await page.click("[data-tab=tests]");
+
+  t.ok((await teacher(trial, "TT11-TT22")).ok, "(the test key activates on TT11-TT22: it works like any key)");
+  await page.click("#refreshBtn");
+  await page.waitForFunction(() => document.querySelector("#rows tr.row td.state")?.textContent.includes("TT11-TT22"));
+  t.ok((await page.textContent("#chips")).includes("Activated1"), "Test keys: the chips count them (Activated 1)");
+  await openLine();
+  await page.click("tr.more >> text=Block");
+  await page.click("#confirmYes");
+  await page.waitForFunction(() => document.querySelector("#rows tr.row td.state").textContent.includes("Blocked"));
+  t.ok((await teacher(trial, "TT11-TT22", true)).error === "blocked", "Test keys: Block works");
+  await openLine();
+  await page.click("tr.more >> text=Unblock");
+  await page.waitForFunction(() => document.querySelector("#rows tr.row td.state").textContent.includes("Activated"));
+  t.ok((await teacher(trial, "TT11-TT22", true)).ok, "Test keys: Unblock works");
+  await openLine();
+  await page.click("tr.more >> text=Free this key");
+  await page.click("#confirmYes");
+  await page.waitForFunction(() => document.querySelector("#rows tr.row td.state").textContent.includes("Freed"));
+  t.ok((await teacher(trial, "TT33-TT44")).ok, "Test keys: Free works (activates on another computer)");
+  await settled();
+
+  await openLine();
+  await page.click("tr.more >> text=Renew");
+  t.ok(await page.isChecked("#test"), "renewing a test key keeps Test key ticked");
+  await page.click("#makeBtn");
+  await page.waitForSelector("#result:not([hidden])");
+  t.ok((await teacher(await page.textContent("#resKey"), "TT33-TT44")).ok, "Test keys: the renewal works on the same computer");
+  await page.waitForFunction(() => document.querySelectorAll("#rows tr.row").length === 2);
+  t.ok((await count("testCount")) === "2" && (await count("soldCount")) === teachersBefore, "the renewal is a test key too (2 lines)");
+  await settled();
+  await shot(page, "keymaker-6-testkeys.png");
+
+  await openLine();
+  await page.click("tr.more >> text=Move to Teachers");
+  await page.waitForFunction(() => document.querySelector("#testCount").textContent === "");
+  await page.click("[data-tab=sold]");
+  t.ok((await page.textContent("#rows")).includes("Trial Teacher") && !readFileSync(join(folder, "keys-issued.csv"), "utf8").split("\n").some((l) => l.includes("Trial Teacher") && l.trim().endsWith('"1"')), "Move to Teachers moves both lines");
+  await settled();
+  await page.fill("#search", "Trial");
+  await openLine();
+  await page.click("tr.more >> text=Mark as test key");
+  await page.waitForFunction(() => document.querySelector("#testCount").textContent === "2");
+  await page.fill("#search", "");
+  t.ok(!(await page.textContent("#rows")).includes("Trial Teacher"), "Mark as test key moves it back");
+  await settled();
+
+  await page.click("[data-tab=tests]");
+  await openLine();
+  await page.click("tr.more >> text=Delete");
+  await page.click("#confirmYes");
+  await page.waitForFunction(() => document.querySelector("#testCount").textContent === "");
+  await settled();
+  t.ok((await teacher(trial, "TT33-TT44", true)).error === "blocked", "Test keys: Delete stops the key");
+  await page.click("[data-tab=bin]");
+  t.ok((await page.textContent("#binRows")).includes("Trial Teacher") && (await page.textContent("#binRows .badge.test")) === "Test", "the Bin marks it as a test key");
+  await page.click("#binRows >> text=Restore");
+  await page.waitForFunction(() => document.querySelector("#testCount").textContent === "2");
+  t.ok(true, "Restore puts it back in Test keys");
+  await settled();
+  await page.click("[data-tab=sold]");
+
   // offline: making keys still works
   server.stop();
   await page.click("#refreshBtn");

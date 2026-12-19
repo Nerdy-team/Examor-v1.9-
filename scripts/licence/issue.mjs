@@ -4,14 +4,15 @@
 //
 //   node scripts/licence/issue.mjs --name "Ahmed Benali" [--phone 0555... --wilaya Oran --school ... --subject Physics
 //                                  --level ... --payment BaridiMob --amount 2900 --receipt ... --contact ... --note ...]
-//                                  [--from 2026-12-22] [--months 12 | --until 2027-12-22] [--renew <key id>] [--no-record]
+//                                  [--from 2026-12-22] [--months 12 | --until 2027-12-22] [--renew <key id>] [--test] [--no-record]
 //
 // --name     written in the key, shown in the app ("Licensed to …"); at most 60 bytes (about 30 Arabic letters)
 // --from     the day of purchase (default: today); --months the length (default 12); --until sets the last day instead
 // --renew    the id of the key being renewed (16 hex digits, in keys-issued.csv): the new key keeps it, so it works on the
 //            computer the old one is activated on
 // the others are kept only in keys-issued.csv, to find the teacher again
-// --no-record  a test key: not written to keys-issued.csv (it still works like any key)
+// --test       a test key: kept in keys-issued.csv marked as one (the key maker's Test keys list); it works like any key
+// --no-record  written nowhere (it still works like any key: the key maker cannot track or block it by name)
 //
 // Asks for the private key's password (or reads NERDY_KEY_PASSWORD). Prints the key to send.
 import { createInterface } from "node:readline";
@@ -27,11 +28,12 @@ const { values: a } = parseArgs({
     months: { type: "string", default: "12" },
     until: { type: "string" },
     renew: { type: "string" },
+    test: { type: "boolean", default: false },
     "no-record": { type: "boolean", default: false },
   },
 });
 if (!a.name) {
-  console.error('Usage: node scripts/licence/issue.mjs --name "Teacher name" [--phone ... --wilaya ... --note ...] [--from YYYY-MM-DD] [--months 12 | --until YYYY-MM-DD] [--renew <key id>] [--no-record]');
+  console.error('Usage: node scripts/licence/issue.mjs --name "Teacher name" [--phone ... --wilaya ... --note ...] [--from YYYY-MM-DD] [--months 12 | --until YYYY-MM-DD] [--renew <key id>] [--test] [--no-record]');
   process.exit(1);
 }
 const state = keyFileState();
@@ -62,11 +64,11 @@ try {
   process.exit(1);
 }
 const info = Object.fromEntries(INFO.map((k) => [k, a[k]]));
-const k = issueKey(privateKey, { name: a.name, ...info, id: a.renew, from: a.from, months: a.months, until: a.until, record: !a["no-record"] });
+const k = issueKey(privateKey, { name: a.name, ...info, id: a.renew, from: a.from, months: a.months, until: a.until, test: a.test, record: !a["no-record"] });
 
 console.log(`Name:      ${k.name}`);
 console.log(`Key id:    ${k.id}${a.renew ? " (renewal: works on the same computer)" : ""}`);
 console.log(`Works:     ${k.from} to ${k.until} (then 14 days of grace)`);
-console.log(k.recorded ? `Recorded:  ${SALES}\n` : "Recorded:  no (--no-record: a test key)\n");
+console.log(k.recorded ? `Recorded:  ${SALES}${k.test ? " (a test key)" : ""}\n` : "Recorded:  no (--no-record)\n");
 if (state === "plain") console.log("(The private key has no password yet: open the key maker once to set one.)\n");
 console.log(k.key);
