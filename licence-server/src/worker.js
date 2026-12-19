@@ -33,7 +33,12 @@
 //   secret). It sends "update" when a version is released or stopped: the app then asks /v1/update. "ping" is answered
 //   "pong" without waking the object.
 //
-// Updates (the installers built by GitHub, kept in the R2 bucket UPDATES; the team releases them from the key maker):
+// Updates (the installers built by GitHub, kept in the KV namespace UPDATES; the team releases them from the key maker).
+// KV is on the free plan (no card): 1 GB, a value at most 25 MiB, so an installer is kept in pieces of 20 MiB
+// (<releases.file>/0, /1, ...; releases.parts) and sent back joined. Only the installers that can still be given are kept
+// (pruneFiles: the 3 newest out to everyone, and the versions newer than those): a removed one has file = "".
+// (The server never hashes an installer: the free plan gives a request about 10 ms of CPU. The build sends its sha256,
+// and the app checks the update signature itself.)
 // GET /v1/update?version=<the app's version>   from the app's updater (src-tauri/src/update.rs), with the headers
 //   x-nerdy-key (its licence key) and x-nerdy-machine (this computer's code). Only an active licence (or one in its grace
 //   days) on its own computer gets an answer: 204 = nothing to install, 403 = not licensed, else the Tauri updater's
@@ -41,12 +46,12 @@
 //   The test keys (their line in the shared list is marked test) see the versions released to the test keys as well.
 // GET /v1/update/file/<version>  the installer, to the same licensed copies (same headers).
 // PUT /v1/build/<version>  from the GitHub build: the installer as the body; Authorization: Bearer <BUILD_TOKEN>,
-//   x-update-signature (the .sig text), x-commit. Kept as "ready": nobody gets it until a team member releases it.
+//   x-update-signature (the .sig text), x-sha256, x-commit. Kept as "ready": nobody gets it until a team member releases it.
 // Admin actions for updates: updates {} -> {releases, events, builds, next, nextBig, github}; update-build {bigger, by}
 //   (asks GitHub to build the next version from main: .github/workflows/build-update.yml); update-release {version,
 //   to: "test" | "all", notes, required, by}; update-tested {version, ok, by}; update-stop {version, by}.
 //
-// The key maker's files, for the co-workers' computers (scripts/licence/teamfiles.mjs; kept in R2 as keymaker/bundle.json):
+// The key maker's files, for the co-workers' computers (scripts/licence/teamfiles.mjs; kept in KV as keymaker/bundle):
 // PUT /v1/keymaker  from GitHub each time main changes (.github/workflows/keymaker-files.yml): {files: {path: base64}};
 //   Authorization: Bearer <BUILD_TOKEN>, x-commit, x-built-by. Only the key maker's paths are taken (TEAM_PATH).
 // GET /v1/keymaker?have=<id>  from a co-worker's setup or desktop icon, with the header x-nerdy-team: the fingerprint of
@@ -276,6 +281,7 @@ async function ensureSchema(env) {
   for (const [table, column, type] of [
     ["sales", "deleted", "TEXT NOT NULL DEFAULT ''"],
     ["keys", "deleted", "INTEGER NOT NULL DEFAULT 0"],
+    ["releases", "parts", "INTEGER NOT NULL DEFAULT 1"],
   ]) {
     const cols = await env.DB.prepare(`PRAGMA table_info(${table})`).all();
     if (!cols.results.some((c) => c.name === column)) {
@@ -416,7 +422,7 @@ async function updateFor(env, copy, current) {
   if (cur === null) return null;
   const stages = stagesFor(copy);
   const marks = stages.map(() => "?").join(",");
-  const target = await env.DB.prepare(`SELECT * FROM releases WHERE stage IN (${marks}) ORDER BY ord DESC LIMIT 1`).bind(...stages).first();
+  const target = await env.DB.prepare(`SELECT * FROM releases WHERE stage IN (${marks}) AND file != '' ORDER BY ord DESC LIMIT 1`).bind(...stages).first();
   const here = await env.DB.prepare("SELECT stage FROM releases WHERE version = ?").bind(current).first();
   if (here?.stage === "stopped") {
     if (!target || target.ord === cur) return null;
@@ -461,17 +467,62 @@ async function updateCheck(request, env, url) {
 }
 
 /** GET /v1/update/file/<version>: the installer of a version out for this copy */
-async function updateFile(request, env, version) {
+async function updateFile(request, env, version, ctx) {
   const copy = await licensedCopy(request, env);
   if (!copy) return json({ ok: false, error: "not-licensed" }, 403);
   const stages = stagesFor(copy);
-  const r = await env.DB.prepare(`SELECT file, size FROM releases WHERE version = ? AND stage IN (${stages.map(() => "?").join(",")})`).bind(version, ...stages).first();
-  if (!r || !env.UPDATES) return json({ ok: false, error: "not-found" }, 404);
-  const obj = await env.UPDATES.get(r.file);
-  if (!obj) return json({ ok: false, error: "not-found" }, 404);
-  return new Response(obj.body, {
-    headers: { "content-type": "application/octet-stream", "content-length": String(obj.size), "cache-control": "no-store", "content-disposition": `attachment; filename="Nerdy_${version}_x64-setup.exe"` },
+  const r = await env.DB.prepare(`SELECT file, size, parts FROM releases WHERE version = ? AND stage IN (${stages.map(() => "?").join(",")})`).bind(version, ...stages).first();
+  if (!r || !r.file || !env.UPDATES) return json({ ok: false, error: "not-found" }, 404);
+  const first = await env.UPDATES.get(`${r.file}/0`, { type: "stream" });
+  if (!first) return json({ ok: false, error: "not-found" }, 404);
+  // the pieces one after the other, as one file of a known length (the app shows the download's progress)
+  const { readable, writable } = typeof FixedLengthStream === "function" ? new FixedLengthStream(r.size) : new TransformStream();
+  const joining = (async () => {
+    try {
+      await first.pipeTo(writable, { preventClose: r.parts > 1 });
+      for (let i = 1; i < r.parts; i++) {
+        const part = await env.UPDATES.get(`${r.file}/${i}`, { type: "stream" });
+        if (!part) throw new Error(`a piece of ${version} is missing`);
+        await part.pipeTo(writable, { preventClose: i < r.parts - 1 });
+      }
+    } catch (e) {
+      console.error(e);
+      try {
+        await writable.abort(e);
+      } catch {}
+    }
+  })();
+  ctx?.waitUntil(joining);
+  return new Response(readable, {
+    headers: { "content-type": "application/octet-stream", "cache-control": "no-store", "content-disposition": `attachment; filename="Nerdy_${version}_x64-setup.exe"` },
   });
+}
+
+/** KV keeps a value of at most 25 MiB: an installer is kept in pieces of this size */
+const PART = 20 * 1048576;
+
+/** removes a kept installer (its pieces) */
+async function removeFile(env, file, parts) {
+  if (!file) return;
+  for (let i = 0; i < parts; i++) await env.UPDATES.delete(`${file}/${i}`);
+}
+
+/**
+ * Keeps only the installers that can still be given, so the free 1 GB is never full: the 3 newest versions out to
+ * everyone (where a stop sends teachers back) and every version newer than the newest out (ready, on the test keys,
+ * stopped). The others lose their file (file = ""): they are never offered again, and the key maker says so.
+ */
+async function pruneFiles(env) {
+  const all = (await env.DB.prepare("SELECT version, ord, stage, file, parts FROM releases WHERE file != '' ORDER BY ord DESC").all()).results;
+  const out = all.filter((r) => r.stage === "all");
+  const newest = out[0]?.ord ?? -1;
+  const keep = new Set(out.slice(0, 3).map((r) => r.version));
+  for (const r of all) {
+    if (keep.has(r.version) || (r.stage !== "all" && r.ord > newest)) continue;
+    await removeFile(env, r.file, r.parts);
+    await env.DB.prepare("UPDATE releases SET file = '' WHERE version = ?").bind(r.version).run();
+    await logRelease(env, r.version, "removed", "server");
+  }
 }
 
 /** the same text, compared without telling by its timing where it first differs */
@@ -492,23 +543,28 @@ async function buildUpload(request, env, version) {
   const ord = ordOf(version);
   const signature = (request.headers.get("x-update-signature") ?? "").trim();
   if (ord === null || !/^[A-Za-z0-9+/=]{40,2000}$/.test(signature) || !env.UPDATES) return json({ ok: false, error: "bad-request" }, 400);
-  const was = await env.DB.prepare("SELECT stage FROM releases WHERE version = ?").bind(version).first();
+  const was = await env.DB.prepare("SELECT stage, file, parts FROM releases WHERE version = ?").bind(version).first();
   if (was && was.stage !== "ready") return json({ ok: false, error: "released" }, 409); // (a version out is never replaced)
   const bytes = new Uint8Array(await request.arrayBuffer());
-  if (bytes.length < 1024) return json({ ok: false, error: "bad-request" }, 400);
-  const sha256 = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
-  const file = `nerdy/${version}/Nerdy_${version}_x64-setup.exe`;
-  await env.UPDATES.put(file, bytes, { httpMetadata: { contentType: "application/octet-stream" } });
+  if (bytes.length < 1024 || bytes.length > 10 * PART) return json({ ok: false, error: "bad-request" }, 400);
+  const sha = (request.headers.get("x-sha256") ?? "").toLowerCase();
+  const sha256 = /^[0-9a-f]{64}$/.test(sha) ? sha : "";
+  // (each upload under its own name: a copy of an earlier upload of the same version still cached somewhere is never mixed in)
+  const file = `nerdy/${version}/${hex(crypto.getRandomValues(new Uint8Array(6)))}`;
+  const parts = Math.ceil(bytes.length / PART);
+  for (let i = 0; i < parts; i++) await env.UPDATES.put(`${file}/${i}`, bytes.subarray(i * PART, Math.min(bytes.length, (i + 1) * PART)));
   const commit = text(request.headers.get("x-commit") ?? "", 40);
   await env.DB.prepare(
-    `INSERT INTO releases (version, ord, file, signature, size, sha256, commit_sha, built_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-     ON CONFLICT(version) DO UPDATE SET file = excluded.file, signature = excluded.signature, size = excluded.size, sha256 = excluded.sha256,
-       commit_sha = excluded.commit_sha, built_at = excluded.built_at`,
+    `INSERT INTO releases (version, ord, file, parts, signature, size, sha256, commit_sha, built_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+     ON CONFLICT(version) DO UPDATE SET file = excluded.file, parts = excluded.parts, signature = excluded.signature, size = excluded.size,
+       sha256 = excluded.sha256, commit_sha = excluded.commit_sha, built_at = excluded.built_at`,
   )
-    .bind(version, ord, file, signature, bytes.length, sha256, commit, now())
+    .bind(version, ord, file, parts, signature, bytes.length, sha256, commit, now())
     .run();
+  if (was?.file) await removeFile(env, was.file, was.parts); // (the same version built again: the first upload goes)
   await logRelease(env, version, "built", text(request.headers.get("x-built-by") ?? "github", 60));
-  return json({ ok: true, version, size: bytes.length, sha256 });
+  await pruneFiles(env);
+  return json({ ok: true, version, size: bytes.length, sha256, parts });
 }
 
 const versionOf = (ord) => `${Math.floor(ord / 1e6)}.${Math.floor(ord / 1e3) % 1000}.${ord % 1000}`;
@@ -563,7 +619,7 @@ async function buildsWithRuns(env) {
 }
 
 // ---- the key maker's files, for the co-workers' computers ----
-const TEAM_BUNDLE = "keymaker/bundle.json";
+const TEAM_BUNDLE = "keymaker/bundle";
 /** the paths a key maker download may hold (the same as scripts/licence/teamfiles.mjs) */
 const TEAM_PATH = /^(scripts\/licence\/[A-Za-z0-9][A-Za-z0-9._-]{0,80}|licence-server\/address\.json|src-tauri\/icons\/icon\.ico)$/;
 const sha256Hex = async (bytes) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
@@ -579,10 +635,13 @@ async function teamMember(request, env) {
 /** GET /v1/keymaker: the key maker's files, to a computer holding the team's key file */
 async function keymakerGet(request, env, url) {
   if (!(await teamMember(request, env))) return json({ ok: false, error: "not-team" }, 403);
-  const obj = env.UPDATES ? await env.UPDATES.get(TEAM_BUNDLE) : null;
-  if (!obj) return json({ ok: false, error: "none" }, 404);
-  if (url.searchParams.get("have") === obj.customMetadata?.id) return new Response(null, { status: 204, headers: CORS });
-  return new Response(obj.body, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...CORS } });
+  const { value, metadata } = env.UPDATES ? await env.UPDATES.getWithMetadata(TEAM_BUNDLE, { type: "stream" }) : {};
+  if (!value) return json({ ok: false, error: "none" }, 404);
+  if (url.searchParams.get("have") === metadata?.id) {
+    await value.cancel();
+    return new Response(null, { status: 204, headers: CORS });
+  }
+  return new Response(value, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...CORS } });
 }
 
 /** PUT /v1/keymaker: the key maker's files from GitHub (main) */
@@ -614,15 +673,17 @@ async function keymakerUpload(request, env) {
   if (total > 4 * 1048576 || !["scripts/licence/keymaker.mjs", "scripts/licence/teamfiles.mjs", "scripts/licence/folder.mjs"].every((p) => files[p])) return json({ ok: false, error: "bad-request" }, 400);
   const id = (await sha256Hex(new TextEncoder().encode(Object.entries(files).map(([p, f]) => `${p}:${f.sha256}`).join("\n")))).slice(0, 16);
   const meta = { id, commit: text(request.headers.get("x-commit") ?? "", 40), at: now(), by: text(request.headers.get("x-built-by") ?? "github", 60) };
-  await env.UPDATES.put(TEAM_BUNDLE, JSON.stringify({ ...meta, files }), { httpMetadata: { contentType: "application/json" }, customMetadata: meta });
+  await env.UPDATES.put(TEAM_BUNDLE, JSON.stringify({ ...meta, files }), { metadata: meta });
   return json({ ok: true, ...meta, files: entries.length, size: total });
 }
 
 /** what the co-workers' key makers are given: {id, commit, at, by} | null */
 async function keymakerInfo(env) {
   try {
-    const h = env.UPDATES ? await env.UPDATES.head(TEAM_BUNDLE) : null;
-    return h ? { id: h.customMetadata?.id ?? "", commit: h.customMetadata?.commit ?? "", at: h.customMetadata?.at ?? "", by: h.customMetadata?.by ?? "" } : null;
+    const { value, metadata: m } = env.UPDATES ? await env.UPDATES.getWithMetadata(TEAM_BUNDLE, { type: "stream" }) : {};
+    if (!value) return null;
+    await value.cancel();
+    return { id: m?.id ?? "", commit: m?.commit ?? "", at: m?.at ?? "", by: m?.by ?? "" };
   } catch {
     return null;
   }
@@ -663,6 +724,7 @@ async function updateAdmin(req, env) {
     case "update-release": {
       const to = req.to;
       if (to !== "test" && to !== "all") return json({ ok: false, error: "bad-request" }, 400);
+      if (!row.file && row.stage !== to) return json({ ok: false, error: "no-file" }, 409); // (its installer was removed: pruneFiles)
       // everyone only after the test keys had it and someone ticked "Tested OK"
       // (a version already out to everyone: only its notes and required change)
       if (to === "all" && row.stage !== "all" && !(row.stage === "test" && row.tested)) return json({ ok: false, error: "not-tested" }, 409);
@@ -833,7 +895,7 @@ async function allowed(request, env, path) {
 }
 
 const worker = {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     if (request.method === "GET" && url.pathname === "/") return json({ ok: true, service: "nerdy-licence" });
@@ -851,7 +913,7 @@ const worker = {
         const version = decodeURIComponent(url.pathname.split("/").pop());
         if (ordOf(version) === null) return json({ ok: false, error: "bad-request" }, 400);
         if (request.method === "PUT") return await buildUpload(request, env, version);
-        return await updateFile(request, env, version);
+        return await updateFile(request, env, version, ctx);
       } catch (e) {
         console.error(e);
         return json({ ok: false, error: "server" }, 500);

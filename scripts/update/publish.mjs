@@ -13,6 +13,7 @@
 //   TAURI_SIGNING_PRIVATE_KEY   the update key's text, or the path of its file   (else ../licences/nerdy-update.key)
 //   NERDY_BUILD_TOKEN           the server's upload password (BUILD_TOKEN)       (else ../licences/build-token.txt)
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -78,7 +79,7 @@ export async function upload({ server, version, exe, sig, token, commit = "", by
   const body = readFileSync(exe);
   const r = await fetch(`${server}/v1/build/${version}`, {
     method: "PUT",
-    headers: { authorization: `Bearer ${token}`, "x-update-signature": signature, "x-commit": commit, "x-built-by": by || "github", "content-type": "application/octet-stream" },
+    headers: { authorization: `Bearer ${token}`, "x-update-signature": signature, "x-sha256": createHash("sha256").update(body).digest("hex"), "x-commit": commit, "x-built-by": by || "github", "content-type": "application/octet-stream" },
     body,
   });
   const answer = await r.json().catch(() => ({ ok: false, error: `HTTP ${r.status}` }));

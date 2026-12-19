@@ -34,9 +34,10 @@ database_name = "nerdy-licence"
 # made by README step 3 (npx wrangler d1 create nerdy-licence, 2026-12-18, region WEUR)
 database_id = "dd259567-d495-4131-8b1a-d344cb791438"
 
-# the update installers built by GitHub (worker.js "Updates"). R2 has to be turned on once in the Cloudflare dashboard
-# (R2 -> it asks for a payment card; nothing is charged at our size), then: npx wrangler r2 bucket create nerdy-updates
+# the update installers built by GitHub and the co-workers' key maker (worker.js "Updates"): a KV namespace, on the free
+# plan (1 GB, no payment card). Made by: npx wrangler kv namespace create nerdy-updates
 # BUILD_TOKEN (the GitHub build's upload password) is a secret: npx wrangler secret put BUILD_TOKEN
-[[r2_buckets]]
+[[kv_namespaces]]
 binding = "UPDATES"
-bucket_name = "nerdy-updates"
+# (made 2026-12-20: npx wrangler kv namespace create nerdy-updates)
+id = "813f8e5190ba41dbbb875427a38a9932"

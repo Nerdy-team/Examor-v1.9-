@@ -11,8 +11,8 @@ A Cloudflare Worker with a D1 database (free plan: 100,000 requests a day). It:
 - keeps a live link with each open copy of Nerdy (a Durable Object `Live`: one object holds every link, each tagged with
   its key, free plan): when a key is blocked, deleted or freed, its open app is told at once and checks, so it loses the
   licence within seconds. An app that is closed or offline loses it at its next check online;
-- hands out Nerdy's **updates** (2026-12-19): the GitHub build uploads each new version (kept as "ready" in the R2 bucket
-  `nerdy-updates`); a team member releases it from the key maker, first to the test keys, then (once ticked "Tested OK")
+- hands out Nerdy's **updates** (2026-12-19): the GitHub build uploads each new version (kept as "ready" in the KV namespace
+  `nerdy-updates`, free plan); a team member releases it from the key maker, first to the test keys, then (once ticked "Tested OK")
   to everyone, or stops it. Only an active licence on its own computer may ask and download (`GET /v1/update`); the
   live link tells the open apps at once. A copy on a stopped version is sent back to the newest version still out.
   The installers are signed with the team's update key (`../licences/nerdy-update.key`, made 2026-12-19; its public
@@ -46,20 +46,23 @@ Online now (deployed 2026-12-18): `https://nerdy-licence.mo3tazx.workers.dev`, d
 
 ## Turning on the updates (once)
 
-1. Cloudflare dashboard → **R2** → turn it on (it asks for a payment card once; nothing is charged at our size: 10 GB
-   kept and every download are free).
-2. In this folder: `npx wrangler r2 bucket create nerdy-updates`
-3. `npx wrangler secret put BUILD_TOKEN`: paste a long random text (the GitHub build's upload password; the same text
+1. The installers are kept in Workers KV (free plan, no payment card): the namespace `nerdy-updates` was made on
+   2026-12-20 (`npx wrangler kv namespace create nerdy-updates`); its id is in `wrangler.toml`. Free: 1 GB, 100,000
+   reads and 1,000 writes a day, at most 25 MiB in one value. So an installer is kept in pieces of 20 MiB, and only the
+   installers that can still be given are kept (the 3 newest out to everyone, and the newer ones): the older ones are
+   removed at each upload, and the key maker shows them as "installer removed". About 25 MB a version: far below 1 GB.
+   (R2 was the first plan; it needs a payment card.)
+2. `npx wrangler secret put BUILD_TOKEN`: paste a long random text (the GitHub build's upload password; the same text
    goes into the GitHub build's secrets).
-4. The key maker's **Build** button asks GitHub through this server, so the server needs a GitHub token: github.com →
+3. The key maker's **Build** button asks GitHub through this server, so the server needs a GitHub token: github.com →
    Settings → Developer settings → Fine-grained tokens → Generate new token; Repository access: only
    `dhdhsjse/Examor-v1.9-`; Permissions: **Actions: Read and write** (nothing else); an expiry date you will remember
    (a new token is put the same way). Then `npx wrangler secret put GITHUB_TOKEN` and paste it. The repo's name is
    `GITHUB_REPO` in `wrangler.toml`. Without the token the key maker says so and only the Build button is off.
-   (The same R2 bucket keeps the co-workers' key maker, `keymaker/bundle.json`, sent by GitHub with the same
+   (The same KV namespace keeps the co-workers' key maker, `keymaker/bundle`, sent by GitHub with the same
    BUILD_TOKEN: `scripts/licence/README.md`.)
-5. `npm run deploy` (until step 1 is done, a deploy fails on the `[[r2_buckets]]` lines of `wrangler.toml`).
-6. Keep `../licences/nerdy-update.key` safe (a USB stick next to the other keys) and put it into the GitHub build's
+4. `npm run deploy`.
+5. Keep `../licences/nerdy-update.key` safe (a USB stick next to the other keys) and put it into the GitHub build's
    secrets. **Lost, no copy sold can ever be updated again**: they would all need a new installer by hand.
 
 ## Changing the address

@@ -157,6 +157,31 @@ try {
   r = await admin({ action: "updates" });
   t.ok(r.releases.some((x) => x.version === "1.0.5" && x.stage === "ready"), "once GitHub uploads it, the version is READY");
 
+  // a real-size installer: kept in KV in pieces of 20 MiB, sent back joined
+  const big = randomBytes(45 * 1048576);
+  const sha = (await import("node:crypto")).createHash("sha256").update(big).digest("hex");
+  r = await (await fetch(`${base}/v1/build/1.0.5`, { method: "PUT", headers: { authorization: "Bearer build-secret", "x-update-signature": SIG, "x-sha256": sha }, body: big })).json();
+  t.ok(r.ok && r.parts === 3 && r.size === big.length && r.sha256 === sha, "a 45 MB installer (1.0.5 built again) is kept in 3 pieces, with the sha256 the build sent");
+  await admin({ action: "update-release", version: "1.0.5", to: "test", notes });
+  await admin({ action: "update-tested", version: "1.0.5", ok: true });
+  await admin({ action: "update-release", version: "1.0.5", to: "all" });
+  const res = await file(plain, A, "1.0.5");
+  const back = Buffer.from(await res.arrayBuffer());
+  t.ok(back.equals(big), "it is downloaded whole, byte for byte");
+  t.ok(res.headers.get("content-length") === String(big.length), "with its length (the app's progress bar)");
+
+  // only the installers that can still be given are kept (KV's free 1 GB)
+  await upload("1.0.6", randomBytes(3000));
+  r = await admin({ action: "updates" });
+  const fileOf = (v) => r.releases.find((x) => x.version === v)?.file;
+  t.ok(fileOf("1.0.1") === "" && fileOf("1.0.3") === "", "after the next upload: 1.0.1 (4th newest out) and the stopped 1.0.3 lose their installer");
+  t.ok(["1.0.6", "1.0.5", "1.0.4", "1.0.2"].every((v) => fileOf(v)), "the 3 newest out and the newer READY one keep theirs");
+  t.ok(r.events.some((e) => e.version === "1.0.1" && e.what === "removed"), "the history says so");
+  t.ok((await file(plain, A, "1.0.1")).status === 404, "a removed installer cannot be downloaded");
+  t.ok((await admin({ action: "update-release", version: "1.0.3", to: "test" })).error === "no-file", "a version without its installer cannot be released again");
+  r = await check(plain, A, "1.0.0");
+  t.ok(r.body?.version === "1.0.5", "the teachers are offered the newest one out (1.0.5)");
+
   // a blocked key gets nothing
   await admin({ action: "block", id: plain.id, blocked: true });
   t.ok((await check(plain, A, "1.0.0")).status === 403 && (await file(plain, A, "1.0.4")).status === 403, "a blocked key: no update, no download");

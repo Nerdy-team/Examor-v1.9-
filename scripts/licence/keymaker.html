@@ -947,7 +947,7 @@ let updOpen = null;     // the version open
 const updDrafts = {};   // version -> {ar, fr, en, required}: what is typed, kept while the list refreshes
 let updTimer = null;
 const STAGE = { ready: ["ready", "Ready · not out"], test: ["testing", "Test keys"], all: ["active", "Everyone"], stopped: ["stopped", "Stopped"] };
-const UWHAT = { "build-asked": "Build asked", built: "Built by GitHub", test: "Released to the test keys", tested: "Ticked Tested OK", untested: "Tested OK unticked", all: "Released to everyone", stopped: "Stopped", notes: "Notes or Required changed" };
+const UWHAT = { "build-asked": "Build asked", built: "Built by GitHub", test: "Released to the test keys", tested: "Ticked Tested OK", untested: "Tested OK unticked", all: "Released to everyone", stopped: "Stopped", notes: "Notes or Required changed", removed: "Installer removed to make room (an older version)" };
 const NET_SAY = { offline: "Can't reach the activation server (no internet?).", "no-server": "Set the activation server's address (Server, top right) to see the updates." };
 
 async function loadUpdates() {
@@ -1019,7 +1019,7 @@ function drawUpdates() {
     const [cls, label] = STAGE[r.stage] || ["off", r.stage];
     body.append(el("tr", { class: "row" + (open ? " open" : ""), on: { click: () => ((updOpen = open ? null : r.version), drawUpdates()) } },
       el("td", { class: "ver" }, el("b", {}, r.version), r.required ? el("span", { class: "badge req" }, "Required") : null),
-      el("td", { class: "state" }, el("span", { class: "badge " + cls }, label), r.stage === "test" && r.tested ? el("small", {}, " · Tested OK") : null),
+      el("td", { class: "state" }, el("span", { class: "badge " + cls }, label), r.stage === "test" && r.tested ? el("small", {}, " · Tested OK") : null, !r.file ? el("small", {}, " · installer removed") : null),
       el("td", {}, stamp(r.built_at), el("br"), el("small", {}, [eventBy(r.version, "built"), r.commit_sha && r.commit_sha.slice(0, 7)].filter(Boolean).join(" · "))),
     ));
     if (open) body.append(updDetails(r));
@@ -1050,7 +1050,8 @@ function updDetails(r) {
     return el("span", { class: r.stage === st ? "now" : at > i ? "done" : "" }, ["1 Ready", "2 Test keys", "3 Everyone"][i]);
   });
   const acts = el("div", { class: "actions" });
-  if (r.stage === "ready" || r.stage === "stopped") acts.append(btn(r.stage === "stopped" ? "Release to the test keys again" : "Release to the test keys", () => release(r, "test"), "primary"));
+  if (!r.file) acts.append(el("small", { style: "color:var(--muted)" }, "Its installer was removed to make room (only the newest versions are kept): build a new version instead."));
+  else if (r.stage === "ready" || r.stage === "stopped") acts.append(btn(r.stage === "stopped" ? "Release to the test keys again" : "Release to the test keys", () => release(r, "test"), "primary"));
   if (r.stage === "test") {
     acts.append(
       el("label", { class: "check", style: "margin:0 8px 0 0" }, el("input", { type: "checkbox", checked: !!r.tested, on: { change: (e) => tested(r, e.target.checked) } }), " Tested OK on a test copy"),
@@ -1074,7 +1075,7 @@ function updDetails(r) {
   ));
 }
 
-const SAY = { offline: "No internet: try again once online", "not-tested": "Release it to the test keys and tick Tested OK first", "already-out": "It is already out", "not-on-test": "Only while it is on the test keys", "not-out": "It is not out" };
+const SAY = { offline: "No internet: try again once online", "not-tested": "Release it to the test keys and tick Tested OK first", "already-out": "It is already out", "not-on-test": "Only while it is on the test keys", "not-out": "It is not out", "no-file": "Its installer was removed to make room: build a new version" };
 async function updCall(name, body, done) {
   const out = await call(name, body);
   if (out.error === "locked") return false;

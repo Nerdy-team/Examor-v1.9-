@@ -21,7 +21,7 @@ On GitHub (github.com/dhdhsjse/Examor-v1.9- → Settings → Secrets and variabl
 | `TAURI_SIGNING_PRIVATE_KEY` | the whole text of `licences/nerdy-update.key` |
 | `NERDY_BUILD_TOKEN` | the text of `licences/build-token.txt` (also sends the co-workers' key maker) |
 
-On the server (in `licence-server`): turn R2 on, give it the same upload password and a GitHub token for the Build
+On the server (in `licence-server`; the installers are kept in its free KV namespace, nothing to turn on): give it the same upload password and a GitHub token for the Build
 button (`licence-server/README.md`, "Turning on the updates"): `npx wrangler secret put BUILD_TOKEN` (paste the text of
 `licences/build-token.txt`) and `npx wrangler secret put GITHUB_TOKEN` (a fine-grained token, this repo only, Actions:
 Read and write).
