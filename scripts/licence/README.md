@@ -6,6 +6,10 @@ Nerdy needs a licence key. Keys are made by the **key maker**, a small window th
 
 Everyone on the team uses the same key maker with the same private key. The list of teachers is shared through the activation server.
 
+**One click (easiest).** Copy `scripts\licence\Setup key maker (co-workers).cmd` and your `licences\nerdy-private-key.locked.json` onto a USB stick. On the co-worker's computer, double-click the setup on the stick. It installs Node.js and Git if they are missing (Windows may ask for permission), downloads the key maker from GitHub (their GitHub account needs access to the repository; only `scripts/licence` and the server's address are downloaded), puts the key file in `%USERPROFILE%\Nerdy key maker\licences` and makes a **Nerdy key maker** icon on the desktop. Then give them the password in person. The icon brings the latest key maker from GitHub each time it opens. After a password change, run the setup again with the new key file on the stick: it replaces the old one.
+
+**By hand:**
+
 1. Install Node.js (version 22 or later) and clone this repository.
 2. Next to the repository folder, make a folder named `licences`. For example:
 
