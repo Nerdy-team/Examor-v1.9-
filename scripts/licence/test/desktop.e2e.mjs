@@ -65,9 +65,10 @@ async function launch(machine) {
   throw new Error("the app did not open its debugging port");
 }
 async function quit(s) {
+  const ended = new Promise((done) => s.app.once("exit", () => done(true)));
   await s.page.evaluate(() => window.__TAURI_INTERNALS__.invoke("plugin:window|close", { label: "main" })).catch(() => {});
   await s.browser.close().catch(() => {});
-  await sleep(1500);
+  t.ok(s.app.exitCode !== null || (await Promise.race([ended, sleep(10000).then(() => false)])), "the app ends by itself once its window is closed");
   stop(s.app);
   current = null;
 }

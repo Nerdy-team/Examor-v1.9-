@@ -1,3 +1,4 @@
+mod closing;
 mod licence;
 
 // The page as a PDF file at `path`, written by WebView2 itself (what its print would give): the exam's sheets, which the page shows
@@ -61,7 +62,14 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![export_pdf, licence::licence_status, licence::licence_prepare, licence::licence_activate, licence::licence_confirm, licence::licence_drop])
+        .on_window_event(|window, event| {
+            // (the only window: when it is gone, the program ends; closing.rs)
+            if matches!(event, tauri::WindowEvent::Destroyed) && window.label() == "main" {
+                closing::exit_after_last_window();
+            }
+        })
         .setup(|app| {
+            closing::guard_event_window();
             if cfg!(debug_assertions) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default()
