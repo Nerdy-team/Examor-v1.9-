@@ -90,12 +90,13 @@ export function serverDeps() {
  * sends to upload a version (the real one is a secret on the real server). `vars`: more settings (a pretend GitHub).
  * -> { url, stop(), start() } (stop/start: to try what the app and the key maker do offline)
  */
-export async function localServer({ masterHex, proofKey, data, port, rateLimit = false, buildToken = "test-build-token", vars = {} }) {
+export async function localServer({ masterHex, proofKey, data, port, rateLimit = false, buildToken = "test-build-token", vars = {}, schema = "schema.sql" }) {
   serverDeps();
   const own = !data;
   data ??= tempFolder("nerdy-server-");
   port ??= await freePort();
-  execFileSync("node", [WRANGLER, "d1", "execute", "nerdy-licence", "--local", "--persist-to", data, "--file", "schema.sql"], { cwd: SERVER_DIR, stdio: "ignore" });
+  // (schema: another database to start from, e.g. one as it was online before a change: test/fixtures)
+  execFileSync("node", [WRANGLER, "d1", "execute", "nerdy-licence", "--local", "--persist-to", data, "--file", schema], { cwd: SERVER_DIR, stdio: "ignore" });
   const url = `http://127.0.0.1:${port}`;
   let child = null;
   const up = async () => {

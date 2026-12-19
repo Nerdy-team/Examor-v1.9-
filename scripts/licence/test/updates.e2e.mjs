@@ -3,7 +3,8 @@
 // OK, everyone, stop), what each copy is offered (licensed only, required, going back) and the live link's "update".
 //   node scripts/licence/test/updates.e2e.mjs
 import { randomBytes } from "node:crypto";
-import { fakeGitHub, load, localServer, post, tester, throwawayKeys } from "./common.mjs";
+import { join } from "node:path";
+import { REPO, fakeGitHub, load, localServer, post, tester, throwawayKeys } from "./common.mjs";
 
 const t = tester("updates");
 const S = await load("scripts/licence/signer.mjs");
@@ -191,5 +192,22 @@ try {
 } finally {
   server.close();
   gh.close();
+}
+
+// the database as it was online before the updates (no update tables): the server brings it up to date by itself,
+// and activations keep working (2026-12-20: a column added before its table was made would have broken them)
+const old = await localServer({ ...keys, buildToken: "build-secret", schema: join(REPO, "scripts/licence/test/fixtures/db-2026-12-19.sql") });
+try {
+  const k = key({});
+  t.ok((await post(old.url + "/v1/activate", { key: k.key, machine: A })).ok, "the database as online on 2026-12-19: a key still activates");
+  const c = await fetch(`${old.url}/v1/update?version=1.0.0`, { headers: { "x-nerdy-key": k.key, "x-nerdy-machine": A } });
+  t.ok(c.status === 204, "... the update check answers (nothing yet)");
+  const u = await fetch(`${old.url}/v1/build/1.0.0`, { method: "PUT", headers: { authorization: "Bearer build-secret", "x-update-signature": SIG }, body: randomBytes(3000) });
+  const l = await post(old.url + "/v1/admin", S.adminRequest(keys.master, { action: "updates" }));
+  t.ok(u.ok && l.ok && l.releases[0]?.version === "1.0.0" && l.releases[0].parts === 1, "... an upload is kept and listed (the update tables made by the server)");
+} catch (e) {
+  t.ok(false, "stopped: " + (e.stack ?? e.message));
+} finally {
+  old.close();
 }
 t.done();

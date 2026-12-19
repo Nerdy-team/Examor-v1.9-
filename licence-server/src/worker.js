@@ -274,17 +274,33 @@ async function ringUpdate(env, ids = null) {
   }
 }
 
-/** columns added after the first version, added to an existing database once per running copy of the server */
+/** tables and columns added after the first version, added to an existing database once per running copy of the server
+ *  (the tables first: a column is added only to a table that is already there) */
 let schemaReady = false;
 async function ensureSchema(env) {
   if (schemaReady) return;
+  // tables added after the first version (the same as in schema.sql)
+  await env.DB.batch([
+    env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS releases (version TEXT PRIMARY KEY, ord INTEGER NOT NULL, file TEXT NOT NULL, signature TEXT NOT NULL,
+       size INTEGER NOT NULL, sha256 TEXT NOT NULL, commit_sha TEXT NOT NULL DEFAULT '', built_at TEXT NOT NULL, stage TEXT NOT NULL DEFAULT 'ready',
+       tested INTEGER NOT NULL DEFAULT 0, required INTEGER NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '{}', parts INTEGER NOT NULL DEFAULT 1)`,
+    ),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS release_events (at TEXT NOT NULL, version TEXT NOT NULL, what TEXT NOT NULL, by TEXT NOT NULL DEFAULT '')"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS release_events_by_version ON release_events (version, at)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS builds (version TEXT PRIMARY KEY, ord INTEGER NOT NULL, by TEXT NOT NULL DEFAULT '', asked_at TEXT NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS team_files (hash TEXT PRIMARY KEY, at TEXT NOT NULL, by TEXT NOT NULL DEFAULT '')"),
+  ]);
+
+  // columns added after the first version
   for (const [table, column, type] of [
     ["sales", "deleted", "TEXT NOT NULL DEFAULT ''"],
     ["keys", "deleted", "INTEGER NOT NULL DEFAULT 0"],
     ["releases", "parts", "INTEGER NOT NULL DEFAULT 1"],
   ]) {
     const cols = await env.DB.prepare(`PRAGMA table_info(${table})`).all();
-    if (!cols.results.some((c) => c.name === column)) {
+    // (a table not there: it is made with the column, here above or by schema.sql)
+    if (cols.results.length && !cols.results.some((c) => c.name === column)) {
       try {
         await env.DB.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`).run();
       } catch (e) {
@@ -292,18 +308,6 @@ async function ensureSchema(env) {
       }
     }
   }
-  // tables added after the first version (the same as in schema.sql)
-  await env.DB.batch([
-    env.DB.prepare(
-      `CREATE TABLE IF NOT EXISTS releases (version TEXT PRIMARY KEY, ord INTEGER NOT NULL, file TEXT NOT NULL, signature TEXT NOT NULL,
-       size INTEGER NOT NULL, sha256 TEXT NOT NULL, commit_sha TEXT NOT NULL DEFAULT '', built_at TEXT NOT NULL, stage TEXT NOT NULL DEFAULT 'ready',
-       tested INTEGER NOT NULL DEFAULT 0, required INTEGER NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '{}')`,
-    ),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS release_events (at TEXT NOT NULL, version TEXT NOT NULL, what TEXT NOT NULL, by TEXT NOT NULL DEFAULT '')"),
-    env.DB.prepare("CREATE INDEX IF NOT EXISTS release_events_by_version ON release_events (version, at)"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS builds (version TEXT PRIMARY KEY, ord INTEGER NOT NULL, by TEXT NOT NULL DEFAULT '', asked_at TEXT NOT NULL)"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS team_files (hash TEXT PRIMARY KEY, at TEXT NOT NULL, by TEXT NOT NULL DEFAULT '')"),
-  ]);
   schemaReady = true;
 }
 
