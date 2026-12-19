@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS keys (
   activated_at  TEXT,                       -- when it was tied to that computer
   last_seen     TEXT,                       -- the last activation or check
   blocked       INTEGER NOT NULL DEFAULT 0,
+  deleted       INTEGER NOT NULL DEFAULT 0, -- every line of the key in the list is deleted (in the bin or forever)
   freed_count   INTEGER NOT NULL DEFAULT 0,
   freed_at      TEXT
 );
@@ -39,5 +40,7 @@ CREATE TABLE IF NOT EXISTS sales (
   info       TEXT,                          -- JSON: phone, wilaya, school, payment, ... (scripts/licence/signer.mjs INFO)
   by         TEXT,                          -- the computer that made it
   edited     TEXT NOT NULL,                 -- the last change of the info (ISO time)
-  stored_at  TEXT NOT NULL                  -- when this server last took a change
+  stored_at  TEXT NOT NULL,                 -- when this server last took a change
+  deleted    TEXT NOT NULL DEFAULT ''       -- '' = in the list; the time it went to the bin; 'forever' = gone (nothing kept)
 );
+-- (a database made before `deleted` existed gets both columns from the server itself: worker.js ensureSchema)

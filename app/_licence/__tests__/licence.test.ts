@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activationErrorOf, askServer, formatDay, graceLeft, isLabRoute, modeOf, newNonce, noticeOf, type LicenceStatus } from "../licence";
+import { activationErrorOf, askServer, formatDay, graceLeft, isLabRoute, keyIdOf, liveUrl, modeOf, newNonce, noticeOf, type LicenceStatus } from "../licence";
 import { LICENCE_STRINGS } from "../strings";
 
 const status = (state: LicenceStatus["state"], daysLeft: number | null = null, offlineLeft: number | null = 25): LicenceStatus => ({
@@ -107,5 +107,32 @@ describe("words", () => {
       expect(Object.keys(LICENCE_STRINGS[lang])).toEqual(keys);
       for (const k of keys) expect(LICENCE_STRINGS[lang][k as keyof typeof LICENCE_STRINGS.en].trim()).not.toBe("");
     }
+  });
+});
+
+describe("the live link", () => {
+  // a key as scripts/licence/format.mjs writes it: version 2, id (8 bytes), issued, expires, name length, name, signature
+  const keyText = (idHex: string, name = "أحمد") => {
+    const nameBytes = new TextEncoder().encode(name);
+    const bytes = new Uint8Array(14 + nameBytes.length + 64);
+    bytes[0] = 2;
+    bytes.set(idHex.match(/../g)!.map((h) => parseInt(h, 16)), 1);
+    bytes[13] = nameBytes.length;
+    bytes.set(nameBytes, 14);
+    for (let i = 14 + nameBytes.length; i < bytes.length; i++) bytes[i] = (i * 37) & 255;
+    const b64 = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    return "NERDY-" + b64;
+  };
+  it("reads the key's id from the key text, like the server", () => {
+    for (const id of ["0123456789abcdef", "ffffffffffffffff", "00000000000000a1"]) for (const name of ["A", "أحمد بن علي", "Mohamed Amine"]) expect(keyIdOf(keyText(id, name))).toBe(id);
+    expect(keyIdOf("  " + keyText("0123456789abcdef").replace(/(.{20})/g, "$1\n") + " ")).toBe("0123456789abcdef");
+  });
+  it("finds no id in what is not a key", () => {
+    // (a key always has a name: one without is too short for the server too)
+    for (const k of ["", "NERDY-", "NERDY-x", "hello", keyText("0123456789abcdef", ""), keyText("0123456789abcdef").slice(0, 40), keyText("0123456789abcdef").replace("NERDY-", "OTHER-")]) expect(keyIdOf(k)).toBeNull();
+  });
+  it("talks to the activation server over ws / wss", () => {
+    expect(liveUrl("0123456789abcdef")).toMatch(/^wss?:\/\/.+\/v1\/live\?id=0123456789abcdef$/);
+    expect(liveUrl("0123456789abcdef").startsWith("ws")).toBe(true);
   });
 });

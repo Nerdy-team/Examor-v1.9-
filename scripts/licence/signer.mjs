@@ -119,9 +119,10 @@ function lockedFile(key, pw) {
 
 /** what the seller keeps about each teacher (only in keys-issued.csv, never in the key), to find them again */
 export const INFO = ["phone", "contact", "wilaya", "school", "subject", "level", "payment", "amount", "receipt", "note"];
-// by: the computer that made the key; edited: the last change of the info; synced: the edit the team's shared list
-// (the activation server) already has ("" = still to send)
-const COLUMNS = ["made", "name", "id", "from", "until", ...INFO, "key", "by", "edited", "synced"];
+// by: the computer that made the key; edited: the last change of the info (or of `deleted`); synced: the edit the team's
+// shared list (the activation server) already has ("" = still to send); deleted: "" = in the list, the time it went to the
+// bin, or "forever" (kept here only until the team's list has it, then dropped)
+const COLUMNS = ["made", "name", "id", "from", "until", ...INFO, "key", "by", "edited", "synced", "deleted"];
 
 /** one line of text, at most 300 characters */
 const clean = (v) => String(v ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, 300);
@@ -189,6 +190,41 @@ export function updateInfo({ key, made, ...rest }) {
   return row;
 }
 
+// ---- the bin ----
+// Deleting a key puts its lines in the bin (deleted = the time; a renewed key's older lines go with it: one key, one
+// teacher). When every line of a key is deleted the activation server refuses that key, as if blocked, until it is
+// restored. "Delete forever" keeps nothing about the teacher, and the key stays refused. All of it is shared with the team
+// like any change of info.
+
+const FORGET = { name: "", from: "", until: "", key: "", ...Object.fromEntries(INFO.map((k) => [k, ""])) };
+
+/** sets `deleted` on every line of the key whose line is given ({key, made}) that `which` picks; -> how many */
+function setDeleted({ key, made }, which, deleted) {
+  const { rows } = readRows();
+  const row = rows.find((r) => r.key === key && r.made === made);
+  if (!row) throw new Error("this key is no longer in the list");
+  const at = new Date().toISOString();
+  const lines = rows.filter((r) => r.id === row.id && r.deleted !== "forever" && which(r));
+  for (const r of lines) Object.assign(r, { deleted: deleted === "now" ? at : deleted, edited: at }, deleted === "forever" ? FORGET : {});
+  if (lines.length) writeRows(rows);
+  return lines.length;
+}
+/** puts the key (all its lines) in the bin */
+export const deleteLine = (line) => setDeleted(line, (r) => !r.deleted, "now");
+/** takes the key back out of the bin */
+export const restoreLine = (line) => setDeleted(line, (r) => !!r.deleted, "");
+/** removes a key in the bin for good (nothing about the teacher is kept; the key stays refused) */
+export const forgetLine = (line) => setDeleted(line, (r) => !!r.deleted, "forever");
+/** deletes forever every key in the bin; -> how many lines */
+export function emptyBin() {
+  const { rows } = readRows();
+  const at = new Date().toISOString();
+  const lines = rows.filter((r) => r.deleted && r.deleted !== "forever");
+  for (const r of lines) Object.assign(r, { deleted: "forever", edited: at }, FORGET);
+  if (lines.length) writeRows(rows);
+  return lines.length;
+}
+
 // ---- the team's shared list ----
 // Every key maker keeps the whole list in its keys-issued.csv (so it works offline) and sends the lines the server does
 // not have yet (new keys, changed info) when it is online; the server keeps the latest edit of each line and gives back
@@ -201,22 +237,31 @@ const editedOf = (r) => r.edited || r.made;
 export function salesToSend() {
   return readRows()
     .rows.filter((r) => r.id && r.made && r.synced !== editedOf(r))
-    .map((r) => ({ made: r.made, id: r.id, name: r.name, from: r.from, until: r.until, key: r.key, by: r.by ?? "", edited: editedOf(r), info: pickInfo(r) }));
+    .map((r) => ({ made: r.made, id: r.id, name: r.name, from: r.from, until: r.until, key: r.key, by: r.by ?? "", edited: editedOf(r), deleted: r.deleted ?? "", info: pickInfo(r) }));
 }
 
-/** merges the shared list into keys-issued.csv: new lines are added, a newer edit replaces the info here */
+/**
+ * Merges the shared list into keys-issued.csv: new lines are added, a newer edit replaces the info (and the bin state)
+ * here. A line deleted forever in the team's list is dropped here (forever is final, whatever this computer had).
+ */
 export function mergeShared(shared) {
   const { rows } = readRows();
   const here = new Map(rows.map((r) => [lineOf(r), r]));
   let changed = false;
+  const deletedOf = (s) => (s.deleted === "forever" ? "forever" : clean(s.deleted));
   for (const s of shared) {
     if (!s?.made || !/^[0-9a-f]{16}$/.test(s.id ?? "")) continue;
     const local = here.get(lineOf(s));
-    if (!local) {
-      here.set(lineOf(s), { made: s.made, name: clean(s.name), id: s.id, from: clean(s.from), until: clean(s.until), ...pickInfo(s.info), key: clean(s.key), by: clean(s.by), edited: s.edited, synced: s.edited });
+    if (s.deleted === "forever") {
+      if (local) {
+        here.delete(lineOf(s));
+        changed = true;
+      }
+    } else if (!local) {
+      here.set(lineOf(s), { made: s.made, name: clean(s.name), id: s.id, from: clean(s.from), until: clean(s.until), ...pickInfo(s.info), key: clean(s.key), by: clean(s.by), edited: s.edited, synced: s.edited, deleted: deletedOf(s) });
       changed = true;
     } else if (s.edited > editedOf(local)) {
-      Object.assign(local, pickInfo(s.info), { edited: s.edited, synced: s.edited });
+      Object.assign(local, pickInfo(s.info), { edited: s.edited, synced: s.edited, deleted: deletedOf(s) });
       changed = true;
     } else if (s.edited === editedOf(local) && local.synced !== s.edited) {
       local.synced = s.edited;
@@ -250,10 +295,12 @@ export function adminRequest(privateKey, body) {
   return { req, sig: sign(null, Buffer.from(ADMIN_CONTEXT + req, "utf8"), privateKey).toString("base64url") };
 }
 
-/** the list of keys sold, newest first, each with every column (an older list's missing columns are empty) */
+/** the list of keys sold, newest first, each with every column (an older list's missing columns are empty); lines in
+ *  the bin have `deleted` set; lines deleted forever (waiting to reach the team's list) are left out */
 export function readSales() {
   return readRows()
-    .rows.map((r) => Object.fromEntries(COLUMNS.map((c) => [c, r[c] ?? ""])))
+    .rows.filter((r) => r.deleted !== "forever")
+    .map((r) => Object.fromEntries(COLUMNS.map((c) => [c, r[c] ?? ""])))
     .reverse();
 }
 

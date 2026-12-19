@@ -6,7 +6,11 @@ A Cloudflare Worker with a D1 database (free plan: 100,000 requests a day). It:
 - gives the app a signed proof, which the app trusts offline for 30 days. The app checks again quietly whenever it is online;
 - answers the seller's key maker: which keys are activated (and on which computer), free a key, block a key, a key's history;
 - keeps the team's shared list of teachers (table `sales`): every team member's key maker sends the lines it made
-  (also those made offline) and gets everyone's lines back (`scripts/licence/README.md`).
+  (also those made offline) and gets everyone's lines back (`scripts/licence/README.md`). Lines deleted to the key
+  maker's Bin are kept with the time they were deleted; a key whose every line is deleted is refused like a blocked one;
+- keeps a live link with each open copy of Nerdy (a Durable Object `Live`, one per key, free plan): when a key is blocked,
+  deleted or freed, its open app is told at once and checks, so it loses the licence within seconds. An app that is
+  closed or offline loses it at its next check online.
 
 Keys are still made offline by the key maker. The server only checks them with the seller's **public** key. Formats:
 `scripts/licence/format.mjs`. Code: `src/worker.js`. Tables: `schema.sql`.
@@ -35,7 +39,10 @@ In a terminal, in this folder (`licence-server`):
 ## Later
 
 - After a change in `schema.sql` (such as the `sales` table, added after the first version): `npm run schema` again; it
-  only adds what is missing.
+  only adds missing tables. Columns added to an existing table (`deleted`, for the Bin) are added by the server itself
+  the first time it runs (`ensureSchema` in `src/worker.js`), so nothing needs doing for them.
+- The live link (`[[durable_objects.bindings]]` and `[[migrations]]` in `wrangler.toml`) is set up by `npm run deploy`
+  itself. Copies of Nerdy built before it simply keep checking every few hours.
 
 - New code (after a change in `src/worker.js`): `npm run deploy`.
 - Look at the data: Cloudflare dashboard → Storage & Databases → D1 → nerdy-licence (tables `keys`, `events`, `sales`;
@@ -49,7 +56,8 @@ In a terminal, in this folder (`licence-server`):
 
 - `MASTER_PUBLIC` in `wrangler.toml` must stay the seller's public key, the same as `PUBLIC_KEY` in
   `src-tauri/src/licence.rs`.
-- Who may take a licence away: the server signs its refusals (freed, moved, blocked) with `PROOF_KEY` for the nonce the
-  app sent; the app removes nothing on an unsigned answer.
+- Who may take a licence away: the server signs its refusals (freed, moved, blocked, deleted) with `PROOF_KEY` for the
+  nonce the app sent; the app removes nothing on an unsigned answer. The live link only asks the app to check: it can
+  take nothing away by itself.
 - `PROOF_KEY` must stay the key whose public half is `SERVER_PUBLIC` in `licence.rs`. A different one would make every
   activated copy fail its next check.

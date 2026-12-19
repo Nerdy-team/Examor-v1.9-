@@ -28,6 +28,14 @@ A `licences` folder somewhere else also works: set `NERDY_LICENCES=<folder>`. Th
 - `keys-issued.csv` is this computer's copy of the list: it can be opened in Excel (close Excel before making a key).
 - Free, Block and History act on the server, so they need internet.
 
+## Deleting a key (the Bin)
+
+- **Delete** (in a teacher's open line) puts the key in the **Bin** tab and stops it working: if Nerdy is open and online on the teacher's computer it loses the licence within seconds, otherwise at its next start online. A renewed key goes to the Bin with its older lines (one key, one teacher).
+- **Restore** brings it back to Teachers and makes it work again; the teacher pastes the key into Nerdy again.
+- **Delete forever** (or **Empty bin**) keeps nothing about the teacher, on any computer, and the key never works again. It cannot be undone.
+- The Bin is shared with the team like the list. Deleted offline, the key stops working once this computer is online again.
+- **Block** also reaches an open Nerdy within seconds now.
+
 ## Files in `licences` (outside every repository)
 
 | File | What | Who has it |

@@ -9,7 +9,8 @@
 //   MASTER_PUBLIC  the seller's public key (64 hex digits): checks the keys and the key maker's requests
 //   PROOF_KEY      secret: this server's own Ed25519 private key (PKCS#8, base64) that signs the proofs; the app holds its
 //                  public half. Set with `npx wrangler secret put PROOF_KEY`.
-//   DB             the D1 database (schema.sql)
+//   DB             the D1 database (schema.sql; columns added after the first version are added by ensureSchema)
+//   LIVE           the Durable Object class Live (wrangler.toml): the open apps' live links, one object per key
 //   LIMIT          a rate limit (wrangler.toml [[ratelimits]]): requests per address and minute, "busy" (429) past it.
 //                  RATE_LIMIT_OFF = "1" turns it off (the local test servers send many requests at once)
 //
@@ -23,7 +24,13 @@
 // POST /v1/admin     {req, sig}               from the key maker; req is JSON {action, ts, ...} signed (see format.mjs);
 //   each signed request is taken once: the same one sent again is refused ("replayed")
 //   actions: status {ids}, free {id}, block {id, blocked}, history {id},
-//            sales-sync {put: [lines]} -> {rows}: the team's shared list of keys made (every key maker sends its new lines)
+//            sales-sync {put: [lines]} -> {rows}: the team's shared list of keys made (every key maker sends its new lines).
+//            A line has `deleted`: "" (in the list), the time it went to the bin, or "forever" (gone: only its made + id
+//            stay, so every key maker drops it too). A key whose every line is deleted is refused like a blocked one
+//            (keys.deleted), until a line is restored; "forever" keeps it refused.
+// GET /v1/live?id=<key id>  (WebSocket) from the app while it is open: a doorbell. The server sends "check" when that key
+//   is blocked, deleted or freed; the app then makes its usual signed check (so the link itself proves nothing and needs no
+//   secret). "ping" is answered "pong" without waking the object.
 
 const EPOCH_DAY = 20454; // 2026-01-01
 const GRACE_DAYS = 14;
@@ -167,8 +174,8 @@ async function activate(body, env) {
   const refused = async (error) => json({ ok: false, error, refusal: check ? await refusal(k.id, machine, error, nonce, proof) : undefined });
   if (t > k.expires + GRACE_DAYS) return json({ ok: false, error: "expired" });
 
-  const row = await env.DB.prepare("SELECT machine, blocked FROM keys WHERE id = ?").bind(k.id).first();
-  if (row?.blocked) {
+  const row = await env.DB.prepare("SELECT machine, blocked, deleted FROM keys WHERE id = ?").bind(k.id).first();
+  if (row?.blocked || row?.deleted) {
     await log(env, k.id, check ? "check-blocked" : "refused-blocked", code);
     return refused("blocked");
   }
@@ -208,6 +215,36 @@ async function activate(body, env) {
   return json({ ok: true, proof: await makeProof(k.id, machine, t, proof), checked: t });
 }
 
+/** rings the open apps that hold this key: they check at once (a failure only leaves them to their next check) */
+async function ring(env, id) {
+  if (!env.LIVE) return;
+  try {
+    await env.LIVE.get(env.LIVE.idFromName(id)).fetch("https://live/ring", { method: "POST" });
+  } catch (e) {
+    console.error("ring", e);
+  }
+}
+
+/** columns added after the first version, added to an existing database once per running copy of the server */
+let schemaReady = false;
+async function ensureSchema(env) {
+  if (schemaReady) return;
+  for (const [table, column, type] of [
+    ["sales", "deleted", "TEXT NOT NULL DEFAULT ''"],
+    ["keys", "deleted", "INTEGER NOT NULL DEFAULT 0"],
+  ]) {
+    const cols = await env.DB.prepare(`PRAGMA table_info(${table})`).all();
+    if (!cols.results.some((c) => c.name === column)) {
+      try {
+        await env.DB.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`).run();
+      } catch (e) {
+        if (!/duplicate column/i.test(String(e?.message ?? e))) throw e; // (another copy added it just now)
+      }
+    }
+  }
+  schemaReady = true;
+}
+
 const ISO = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
 const text = (v, max = 300) => String(v ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, max);
 
@@ -215,45 +252,66 @@ const text = (v, max = 300) => String(v ?? "").replace(/[\r\n\t]+/g, " ").trim()
 function saleOf(r) {
   if (!r || typeof r !== "object" || !ISO.test(r.made) || !ISO.test(r.edited) || !/^[0-9a-f]{16}$/.test(r.id)) return null;
   const info = {};
+  const deleted = r.deleted === "forever" ? "forever" : ISO.test(r.deleted ?? "") ? r.deleted : "";
+  const gone = deleted === "forever";
   for (const [k, v] of Object.entries(r.info && typeof r.info === "object" ? r.info : {}).slice(0, 30)) if (/^[a-z]{1,20}$/.test(k)) info[k] = text(v);
   return {
     line: `${r.made}|${r.id}`,
     made: r.made,
     id: r.id,
-    name: text(r.name, 120),
-    from_date: text(r.from, 10),
-    until: text(r.until, 10),
-    key: text(r.key, 400),
-    info: JSON.stringify(info),
+    // a line deleted forever keeps nothing about the teacher
+    name: gone ? "" : text(r.name, 120),
+    from_date: gone ? "" : text(r.from, 10),
+    until: gone ? "" : text(r.until, 10),
+    key: gone ? "" : text(r.key, 400),
+    info: gone ? "{}" : JSON.stringify(info),
     by: text(r.by, 60),
     edited: r.edited,
+    deleted,
   };
 }
 
 /**
  * The shared list: takes a key maker's new or changed lines (`put`; a line already here changes only if its edit is
- * newer), then gives back every line.
+ * newer), then gives back every line. A key whose lines are now all deleted is refused from then on (and its open apps
+ * are rung); a key with a line restored works again.
  */
 async function salesSync(req, env) {
   const put = (Array.isArray(req.put) ? req.put : []).slice(0, 5000).map(saleOf).filter(Boolean);
   const at = now();
   const stmt = env.DB.prepare(
-    `INSERT INTO sales (line, made, id, name, from_date, until, key, info, by, edited, stored_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
-     ON CONFLICT(line) DO UPDATE SET info = excluded.info, edited = excluded.edited, stored_at = excluded.stored_at
-     WHERE excluded.edited > sales.edited`,
+    `INSERT INTO sales (line, made, id, name, from_date, until, key, info, by, edited, stored_at, deleted) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+     ON CONFLICT(line) DO UPDATE SET info = excluded.info, edited = excluded.edited, stored_at = excluded.stored_at, deleted = excluded.deleted,
+       name = CASE WHEN excluded.deleted = 'forever' THEN '' ELSE sales.name END,
+       from_date = CASE WHEN excluded.deleted = 'forever' THEN '' ELSE sales.from_date END,
+       until = CASE WHEN excluded.deleted = 'forever' THEN '' ELSE sales.until END,
+       key = CASE WHEN excluded.deleted = 'forever' THEN '' ELSE sales.key END
+     WHERE excluded.edited > sales.edited AND sales.deleted <> 'forever'`, // (forever is final: an older copy cannot bring it back)
   );
   for (let i = 0; i < put.length; i += 50) {
-    await env.DB.batch(put.slice(i, i + 50).map((s) => stmt.bind(s.line, s.made, s.id, s.name, s.from_date, s.until, s.key, s.info, s.by, s.edited, at)));
+    await env.DB.batch(put.slice(i, i + 50).map((s) => stmt.bind(s.line, s.made, s.id, s.name, s.from_date, s.until, s.key, s.info, s.by, s.edited, at, s.deleted)));
   }
-  const r = await env.DB.prepare("SELECT made, id, name, from_date, until, key, info, by, edited FROM sales ORDER BY made").all();
+  for (const id of new Set(put.map((s) => s.id))) await deletedKey(env, id);
+  const r = await env.DB.prepare("SELECT made, id, name, from_date, until, key, info, by, edited, deleted FROM sales ORDER BY made").all();
   const rows = r.results.map((s) => {
     let info = {};
     try {
       info = JSON.parse(s.info || "{}");
     } catch {}
-    return { made: s.made, id: s.id, name: s.name, from: s.from_date, until: s.until, key: s.key, by: s.by, edited: s.edited, info };
+    return { made: s.made, id: s.id, name: s.name, from: s.from_date, until: s.until, key: s.key, by: s.by, edited: s.edited, deleted: s.deleted ?? "", info };
   });
   return { ok: true, rows, stored: put.map((s) => s.line) };
+}
+
+/** keys.deleted from the key's lines in the list: 1 when it has lines and every one is deleted */
+async function deletedKey(env, id) {
+  const c = await env.DB.prepare("SELECT count(*) AS lines, sum(CASE WHEN deleted = '' THEN 1 ELSE 0 END) AS kept FROM sales WHERE id = ?").bind(id).first();
+  const deleted = c.lines > 0 && !c.kept ? 1 : 0;
+  const was = await env.DB.prepare("SELECT deleted FROM keys WHERE id = ?").bind(id).first();
+  if ((was?.deleted ?? 0) === deleted) return;
+  await env.DB.prepare("INSERT INTO keys (id, deleted) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET deleted = excluded.deleted").bind(id, deleted).run();
+  await log(env, id, deleted ? "deleted" : "restored");
+  if (deleted) await ring(env, id);
 }
 
 async function admin(body, env) {
@@ -298,6 +356,7 @@ async function admin(body, env) {
       const row = await env.DB.prepare("SELECT machine FROM keys WHERE id = ?").bind(req.id).first();
       await env.DB.prepare("UPDATE keys SET machine = NULL, freed_at = ?, freed_count = freed_count + 1 WHERE id = ?").bind(now(), req.id).run();
       await log(env, req.id, "freed", row?.machine ?? null);
+      await ring(env, req.id);
       return json({ ok: true });
     }
     case "block": {
@@ -305,6 +364,7 @@ async function admin(body, env) {
       const blocked = req.blocked ? 1 : 0;
       await env.DB.prepare("INSERT INTO keys (id, blocked) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET blocked = excluded.blocked").bind(req.id, blocked).run();
       await log(env, req.id, blocked ? "blocked" : "unblocked");
+      if (blocked) await ring(env, req.id);
       return json({ ok: true });
     }
     case "history": {
@@ -319,11 +379,58 @@ async function admin(body, env) {
   }
 }
 
+/**
+ * The live links of one key (one object per key id, named by the id): the apps open a WebSocket here and are sent
+ * "check" when the key is rung. Hibernating sockets: an idle link costs nothing, and "ping" gets "pong" without waking it.
+ */
+export class Live {
+  constructor(ctx) {
+    this.ctx = ctx;
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+  async fetch(request) {
+    if (new URL(request.url).pathname === "/ring") {
+      for (const ws of this.ctx.getWebSockets()) {
+        try {
+          ws.send("check");
+        } catch {}
+      }
+      return new Response("rung");
+    }
+    if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") return new Response("expected a websocket", { status: 426 });
+    // one key is one computer: a few links at most (a restart, a second window); more is someone else's noise
+    if (this.ctx.getWebSockets().length >= 8) return new Response("busy", { status: 429 });
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1]);
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+  webSocketMessage() {}
+  webSocketClose(ws, code) {
+    try {
+      ws.close(code === 1005 ? 1000 : code, "bye");
+    } catch {}
+  }
+  webSocketError() {}
+}
+
+/** the requests per address and minute (429 "busy" past it); false = refused */
+async function allowed(request, env, path) {
+  if (!env.LIMIT || env.RATE_LIMIT_OFF === "1") return true;
+  const address = request.headers.get("cf-connecting-ip") ?? "local";
+  return (await env.LIMIT.limit({ key: `${address}|${path}` })).success;
+}
+
 const worker = {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     if (request.method === "GET" && url.pathname === "/") return json({ ok: true, service: "nerdy-licence" });
+    if (request.method === "GET" && url.pathname === "/v1/live") {
+      const id = url.searchParams.get("id") ?? "";
+      if (!/^[0-9a-f]{16}$/.test(id) || !env.LIVE) return json({ ok: false, error: "bad-request" }, 400);
+      if (!(await allowed(request, env, url.pathname))) return json({ ok: false, error: "busy" }, 429);
+      return env.LIVE.get(env.LIVE.idFromName(id)).fetch(request);
+    }
     if (request.method !== "POST") return json({ ok: false, error: "not-found" }, 404);
     let body;
     try {
@@ -332,11 +439,8 @@ const worker = {
       return json({ ok: false, error: "bad-request" }, 400);
     }
     try {
-      if (env.LIMIT && env.RATE_LIMIT_OFF !== "1") {
-        const address = request.headers.get("cf-connecting-ip") ?? "local";
-        const { success } = await env.LIMIT.limit({ key: `${address}|${url.pathname}` });
-        if (!success) return json({ ok: false, error: "busy" }, 429);
-      }
+      if (!(await allowed(request, env, url.pathname))) return json({ ok: false, error: "busy" }, 429);
+      await ensureSchema(env);
       if (url.pathname === "/v1/activate") return await activate(body, env);
       if (url.pathname === "/v1/admin") return await admin(body, env);
       return json({ ok: false, error: "not-found" }, 404);

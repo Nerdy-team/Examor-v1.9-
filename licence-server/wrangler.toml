@@ -15,6 +15,16 @@ name = "LIMIT"
 namespace_id = "1001"
 simple = { limit = 60, period = 60 }
 
+# the open apps' live links (worker.js Live): a block, a deletion or a freed key reaches them at once. SQLite-backed, so it
+# runs on the free plan.
+[[durable_objects.bindings]]
+name = "LIVE"
+class_name = "Live"
+
+[[migrations]]
+tag = "v1-live"
+new_sqlite_classes = ["Live"]
+
 [[d1_databases]]
 binding = "DB"
 database_name = "nerdy-licence"

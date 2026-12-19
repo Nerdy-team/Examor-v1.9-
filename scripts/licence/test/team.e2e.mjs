@@ -116,6 +116,38 @@ try {
   t.ok(now.some((r) => r.includes("0770 22 22 22")) && !now.some((r) => r.includes("0661 11 11 11")), "A's later edit wins on B");
   t.ok(lines(A) === 3 && lines(B) === 3, `both computers have the same 3 lines (A ${lines(A)}, B ${lines(B)})`);
 
+  // the bin is shared: deleted on A, B sees it in its Bin; restored on B, A has it back; deleted forever, gone on both
+  const binDelete = async (p, name) => {
+    if (!(await p.$(`#rows tr.row.open:has-text('${name}')`))) await p.click(`#rows tr.row:has-text('${name}')`);
+    await p.waitForSelector("tr.more");
+    await p.click("tr.more >> text=Delete");
+    await p.click("#confirmYes");
+    await p.waitForFunction((n) => ![...document.querySelectorAll("#rows tr.row")].some((r) => r.textContent.includes(n)), name);
+    await settled(p);
+  };
+  await binDelete(a, "Karim Haddad");
+  await refresh(bp);
+  t.ok(!(await rows(bp)).some((r) => r.includes("Karim Haddad")), "deleted on A: gone from B's Teachers");
+  t.ok((await bp.textContent("#binRows")).includes("Karim Haddad"), "deleted on A: in B's Bin");
+  t.ok((await post(server.url + "/v1/activate", { key: keyA, machine: "H15D-YA1E", check: true })).error === "blocked", "deleted on A: the teacher's key is refused");
+  await bp.click("[data-tab=bin]");
+  await bp.click("#binRows tr:has-text('Karim Haddad') >> text=Restore");
+  await bp.waitForFunction(() => !document.querySelector("#binRows tr"));
+  await settled(bp);
+  await refresh(a);
+  t.ok((await rows(a)).some((r) => r.includes("Karim Haddad")), "restored on B: back in A's Teachers");
+  t.ok((await post(server.url + "/v1/activate", { key: keyA, machine: "H15D-YA1E", check: true })).ok, "restored on B: the key works again");
+  await bp.click("[data-tab=sold]");
+  await binDelete(a, "Karim Haddad");
+  await a.click("[data-tab=bin]");
+  await a.click("#binRows >> text=Delete forever");
+  await a.click("#confirmYes");
+  await a.waitForFunction(() => !document.querySelector("#binRows tr"));
+  await settled(a);
+  await refresh(bp);
+  t.ok(!(await bp.textContent("#binRows")).includes("Karim Haddad") && !readFileSync(join(B, "keys-issued.csv"), "utf8").includes("Karim"), "deleted forever on A: gone from B's Bin and B's file");
+  t.ok(lines(A) === 2 && lines(B) === 2, `both computers now have the same 2 lines (A ${lines(A)}, B ${lines(B)})`);
+
   // without the private key, nobody reads the list
   const req = JSON.stringify({ action: "sales-sync", ts: Date.now() });
   const other = await post(server.url + "/v1/admin", { req, sig: sign(null, Buffer.from("nerdy-admin-v1:" + req), generateKeyPairSync("ed25519").privateKey).toString("base64url") });

@@ -1,5 +1,5 @@
 // The key maker window (scripts/licence/keymaker.mjs + keymaker.html) with a local activation server, throwaway keys and a
-// throwaway licences folder: password, Generate key, the Teachers list, search, edit, free, block, renew, check, offline, change password.
+// throwaway licences folder: password, Generate key, the Teachers list, search, edit, free, block, renew, check, the bin, offline, change password.
 //   node scripts/licence/test/keymaker.e2e.mjs [--shots <folder>]
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, rmSync } from "node:fs";
@@ -125,6 +125,65 @@ try {
   t.ok(true, "Check a key shows its activation");
   await page.click("[data-tab=sold]");
   await shot(page, "keymaker-3-list.png");
+
+  // the bin: Delete stops the key, Restore brings it back, Delete forever and Empty bin keep nothing
+  await page.click("#newOne");
+  await page.fill("#name", "Bin Teacher");
+  await page.fill("#phone", "0770 99 88 77");
+  await page.click("#makeBtn");
+  await page.waitForSelector("#result:not([hidden])");
+  const key3 = await page.textContent("#resKey");
+  t.ok((await teacher(key3, "BB11-CC22")).ok, "(the Bin Teacher activates on BB11-CC22)");
+  await settled();
+  const deleteLine = async (name) => {
+    await page.click("[data-tab=sold]");
+    await page.fill("#search", name);
+    await page.waitForFunction(() => document.querySelectorAll("#rows tr.row").length >= 1);
+    await openLine();
+    await page.click("tr.more >> text=Delete");
+    const asked = await page.textContent("#confirmText");
+    await page.click("#confirmYes");
+    await page.waitForFunction(() => document.querySelectorAll("#rows tr.row").length === 0);
+    await page.fill("#search", "");
+    await settled();
+    return asked;
+  };
+  t.ok((await deleteLine("Bin Teacher")).includes("stops working"), "Delete asks first, saying the key stops working");
+  t.ok(!(await page.textContent("#rows")).includes("Bin Teacher"), "deleted: gone from Teachers");
+  t.ok((await teacher(key3, "BB11-CC22", true)).error === "blocked", "deleted: the teacher's app is refused at its check");
+  t.ok((await teacher(key3, "BB11-CC22")).error === "blocked", "deleted: it cannot be activated again");
+  await page.click("[data-tab=bin]");
+  await page.waitForFunction(() => document.querySelector("#binRows")?.textContent.includes("Not working"));
+  t.ok((await page.textContent("#binCount")) === "1" && (await page.textContent("#binRows")).includes("Bin Teacher"), "the Bin shows it: Not working");
+  await shot(page, "keymaker-4b-bin.png");
+  await page.click("#binRows >> text=Restore");
+  await page.waitForFunction(() => !document.querySelector("#binRows tr"));
+  await settled();
+  t.ok((await teacher(key3, "BB11-CC22", true)).ok, "Restore: the key works again on the same computer");
+  t.ok((await page.textContent("#rows")).includes("Bin Teacher"), "Restore: back in Teachers");
+
+  await deleteLine("Bin Teacher");
+  await page.click("[data-tab=bin]");
+  await page.click("#binRows >> text=Delete forever");
+  t.ok((await page.textContent("#confirmText")).includes("cannot be undone"), "Delete forever asks first");
+  await page.click("#confirmYes");
+  await page.waitForFunction(() => !document.querySelector("#binRows tr"));
+  await settled();
+  const csvNow = readFileSync(join(folder, "keys-issued.csv"), "utf8");
+  t.ok(!csvNow.includes("Bin Teacher") && !csvNow.includes("0770 99 88 77") && !csvNow.includes(key3), "Delete forever: nothing about the teacher is left in keys-issued.csv");
+  t.ok((await teacher(key3, "BB11-CC22", true)).error === "blocked", "Delete forever: the key stays refused");
+
+  // a renewed key is one key: Delete takes both its lines, the Bin shows it once
+  await deleteLine("أحمد");
+  t.ok(!(await page.textContent("#rows")).includes("أحمد"), "a renewed key: both lines leave Teachers");
+  await page.click("[data-tab=bin]");
+  await page.waitForFunction(() => document.querySelectorAll("#binRows tr").length === 1);
+  t.ok((await teacher(key2, "3AMR-0EYW", true)).error === "blocked", "a renewed key: deleted, its newest key is refused");
+  await page.click("#emptyBin");
+  await page.click("#confirmYes");
+  await page.waitForFunction(() => !document.querySelector("#binRows tr") && !document.querySelector("#emptyBin").offsetParent);
+  t.ok(!readFileSync(join(folder, "keys-issued.csv"), "utf8").includes("أحمد"), "Empty bin: the lines are gone");
+  await page.click("[data-tab=sold]");
 
   // offline: making keys still works
   server.stop();

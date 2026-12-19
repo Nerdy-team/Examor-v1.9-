@@ -18,7 +18,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LICENCES, SALES, SETTINGS } from "./folder.mjs";
 import { MAX_NAME } from "./format.mjs";
-import { INFO, MIN_PASSWORD, adminRequest, changePassword, inspectKey, issueKey, keyFileState, mergeShared, readSales, salesToSend, setPassword, unlockKey, updateInfo } from "./signer.mjs";
+import { INFO, MIN_PASSWORD, adminRequest, changePassword, deleteLine, emptyBin, forgetLine, inspectKey, issueKey, keyFileState, mergeShared, readSales, restoreLine, salesToSend, setPassword, unlockKey, updateInfo } from "./signer.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PAGE = resolve(here, "keymaker.html");
@@ -160,7 +160,16 @@ const api = {
   free: async ({ id }) => askServer({ action: "free", id: String(id) }),
   block: async ({ id, blocked }) => askServer({ action: "block", id: String(id), blocked: !!blocked }),
   history: async ({ id }) => askServer({ action: "history", id: String(id) }),
+  // the bin: the change is shared with the team at once (the server then refuses, or takes back, the key);
+  // offline it waits in keys-issued.csv like any change -> {lines, shared: {ok, pending, error?}}
+  delete: async (line) => (unlocked(), binned(deleteLine(line))),
+  restore: async (line) => (unlocked(), binned(restoreLine(line))),
+  forget: async (line) => (unlocked(), binned(forgetLine(line))),
+  emptyBin: async () => (unlocked(), binned(emptyBin())),
 };
+async function binned(lines) {
+  return { lines, shared: await syncShared() };
+}
 function allowedHost(req, port) {
   const host = String(req.headers.host ?? "").toLowerCase();
   return host === `127.0.0.1:${port}` || host === `localhost:${port}`;

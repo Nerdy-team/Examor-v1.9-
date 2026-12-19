@@ -11,7 +11,9 @@ import { isTauri } from "@/app/_lib/isTauri";
 // answers with a proof (kept by the desktop side). The app checks again quietly whenever it is online (at start, when the
 // connection comes back, every few hours); a proof older than offlineDays makes the app read-only until it can check, and
 // so does a clock set back behind a day the app has already seen ("clock"). The server takes the licence away (freed,
-// moved, blocked) only with a refusal it signed for the nonce sent with that check: the desktop side checks it.
+// moved, blocked, deleted) only with a refusal it signed for the nonce sent with that check: the desktop side checks it.
+// While the app is open it also keeps a live link to the server (keepLive): the server rings it when its key is blocked,
+// deleted or freed, and the app checks at once. Without the link (blocked by a network), it checks every 10 minutes.
 
 export type LicenceState = "none" | "invalid" | "other-machine" | "active" | "grace" | "expired" | "check-needed" | "clock";
 
@@ -209,9 +211,92 @@ export function startLicence() {
   void refreshLicence().then(() => recheckLicence());
   if (typeof window !== "undefined") {
     window.addEventListener("online", () => void recheckLicence());
-    setInterval(() => void recheckLicence(), 30 * 60 * 1000);
+    setInterval(() => void recheckLicence(), 5 * 60 * 1000);
+    subscribeLicence(keepLive);
   }
 }
+
+// ---- the live link ----
+// A WebSocket to the server's /v1/live for this key's id: the server sends "check" when the key is blocked, deleted or
+// freed. It is only a doorbell: what takes the licence away is still the signed refusal of the check that follows.
+
+/** the key's id (16 hex digits), read from the key text the way the server reads it; null when it is not one */
+export function keyIdOf(key: string): string | null {
+  const s = key.replace(/\s+/g, "");
+  if (!/^nerdy-/i.test(s)) return null;
+  try {
+    const bin = atob(s.slice(6).replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length - 6 + 3) % 4));
+    if (bin.length < 15 + 64 || bin.charCodeAt(0) !== 2) return null;
+    return Array.from(bin.slice(1, 9), (c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join("");
+  } catch {
+    return null;
+  }
+}
+
+/** the live link's address for a key id (http -> ws, https -> wss) */
+export const liveUrl = (id: string) => serverUrl().replace(/^http/i, "ws") + "/v1/live?id=" + id;
+
+const PING_MS = 45 * 1000;
+let live: { id: string; ws: WebSocket | null; open: boolean; retry: number; timer: ReturnType<typeof setTimeout> | null; ping: ReturnType<typeof setInterval> | null } | null = null;
+
+/** opens, keeps or closes the live link to follow the licence (called on every change of the store) */
+function keepLive() {
+  const st = snap.status;
+  const id = desktop() && !fake() && typeof WebSocket !== "undefined" && st?.key && ["active", "grace", "check-needed", "clock"].includes(st.state) ? keyIdOf(st.key) : null;
+  if (live?.id === id) return;
+  closeLive();
+  if (!id) return;
+  live = { id, ws: null, open: false, retry: 0, timer: null, ping: null };
+  connectLive(live);
+}
+
+function closeLive() {
+  if (!live) return;
+  const l = live;
+  live = null;
+  if (l.timer) clearTimeout(l.timer);
+  if (l.ping) clearInterval(l.ping);
+  try {
+    l.ws?.close();
+  } catch {}
+}
+
+function connectLive(l: NonNullable<typeof live>) {
+  let ws: WebSocket;
+  try {
+    ws = new WebSocket(liveUrl(l.id));
+  } catch {
+    return retryLive(l);
+  }
+  l.ws = ws;
+  ws.onopen = () => {
+    if (live !== l) return ws.close();
+    l.open = true;
+    l.retry = 0;
+    l.ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send("ping"), PING_MS);
+    // back online after a while: the key may have changed meanwhile
+    if (Date.now() - lastCheck() > 60 * 1000) void recheckLicence(true);
+  };
+  ws.onmessage = (e) => {
+    if (live === l && e.data === "check") void recheckLicence(true);
+  };
+  ws.onclose = () => {
+    if (l.ping) clearInterval(l.ping);
+    l.ping = null;
+    l.open = false;
+    if (live === l) retryLive(l);
+  };
+}
+
+/** tries again later: 2 s, 4 s, 8 s ... at most 5 minutes */
+function retryLive(l: NonNullable<typeof live>) {
+  if (live !== l) return;
+  const wait = Math.min(5 * 60 * 1000, 2000 * 2 ** l.retry++);
+  l.timer = setTimeout(() => live === l && connectLive(l), wait);
+}
+
+/** is the live link open (the quiet checks can then be hours apart) */
+export const liveOpen = () => !!live?.open;
 
 export async function refreshLicence() {
   const f = fake();
@@ -252,6 +337,8 @@ let checking: Promise<"ok" | "offline" | "lost" | "skipped"> | null = null;
 /** when the server last answered a check (this computer's local storage; only spaces the quiet checks out) */
 const LAST_CHECK = "nerdy.licence.lastCheck";
 export const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
+/** without the live link: a check every 10 minutes, so a block still lands soon */
+export const CHECK_WITHOUT_LIVE_MS = 10 * 60 * 1000;
 function lastCheck(): number {
   try {
     return Number(localStorage.getItem(LAST_CHECK)) || 0;
@@ -267,8 +354,8 @@ function markChecked() {
 
 /**
  * Asks the server again whether this computer's key is still its own. Quiet: at most every 6 hours once the server has
- * answered, unless `now` (the notice's "Check now", which first reads the licence again: the clock may have been set
- * right). The server may say the key was freed, moved or blocked: then the licence is removed here, if the desktop side
+ * answered (every 10 minutes while the live link is down), unless `now` (the notice's "Check now", or the live link's
+ * ring, which first read the licence again: the clock may have been set right). The server may say the key was freed, moved or blocked: then the licence is removed here, if the desktop side
  * finds that refusal signed by the server for this check.
  */
 export function recheckLicence(now = false): Promise<"ok" | "offline" | "lost" | "skipped"> {
@@ -276,7 +363,7 @@ export function recheckLicence(now = false): Promise<"ok" | "offline" | "lost" |
     if (now && !fake()) await refreshLicence();
     const st = snap.status;
     if (!st?.key || !["active", "grace", "check-needed", "clock"].includes(st.state)) return "skipped";
-    if (!now && Date.now() - lastCheck() < CHECK_EVERY_MS) return "skipped";
+    if (!now && Date.now() - lastCheck() < (liveOpen() ? CHECK_EVERY_MS : CHECK_WITHOUT_LIVE_MS)) return "skipped";
     if (fake()) {
       await new Promise((r) => setTimeout(r, 400));
       if (stored("nerdy.licence.fakeNet") === "off") return "offline";

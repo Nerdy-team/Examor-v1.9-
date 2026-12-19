@@ -104,6 +104,10 @@
   .badge.off { background: var(--soft); color: var(--muted); }
   .code { font-family: var(--mono); font-size: 12px; }
   .empty { color: var(--muted); text-align: center; padding: 40px 10px; }
+  .binhead { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; color: var(--muted); font-size: 13px; }
+  .binhead .grow { flex: 1; }
+  td.binacts { text-align: right; white-space: nowrap; }
+  td.binacts .btn { margin-left: 6px; }
 
   tr.more td { background: #f5f8fd; padding: 4px 14px 16px; }
   .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 18px; margin: 4px 0 12px; }
@@ -238,6 +242,7 @@
     <div class="tabs">
       <button class="on" data-tab="sold">Teachers<span class="count" id="soldCount"></span></button>
       <button data-tab="inspect">Check a key</button>
+      <button data-tab="bin">Bin<span class="count" id="binCount"></span></button>
       <div class="grow"></div>
       <button class="btn small" id="refreshBtn" title="Share the list with the team and ask which keys are activated">Refresh</button>
     </div>
@@ -254,6 +259,15 @@
       </table>
       <div class="empty" id="empty" hidden></div>
       <div class="path" id="salesPath"></div>
+    </div>
+
+    <div id="tabBin" hidden>
+      <div class="binhead"><span class="grow" id="binNote">Deleted keys do not work. Restore one to make it work again.</span><button class="btn small danger" id="emptyBin" hidden>Empty bin</button></div>
+      <table>
+        <thead><tr><th>Teacher</th><th>Deleted</th><th></th></tr></thead>
+        <tbody id="binRows"></tbody>
+      </table>
+      <div class="empty" id="binEmpty" hidden>The bin is empty.</div>
     </div>
 
     <div id="tabInspect" class="inspect" hidden>
@@ -327,7 +341,7 @@ const el = (tag, props = {}, ...kids) => {
   return e;
 };
 let S = null;          // the server's state
-let sales = [];        // the list, newest first
+let sales = [];        // the list, newest first (lines in the bin too: `deleted` set)
 let online = {};       // key id -> the activation server's line
 let net = "unknown";   // "ok" | "offline" | "no-server" | "unknown"
 let filter = "all";
@@ -634,6 +648,9 @@ async function loadStatuses() {
 }
 $("refreshBtn").onclick = loadStatuses;
 
+/** the lines in the Teachers list (not in the bin) */
+const kept = () => sales.filter((r) => !r.deleted);
+
 /** a line whose key was renewed (a later key with the same id) */
 const renewed = (r) => sales.some((s) => s.id === r.id && s.until > r.until);
 function untilBadge(until, row) {
@@ -683,19 +700,19 @@ function draw() {
   $("chips").textContent = "";
   for (const [id, label, test] of FILTERS) {
     if ((id === "on" || id === "off" || id === "blocked") && net !== "ok") continue;
-    const n = sales.filter(test).length;
+    const n = kept().filter(test).length;
     if (id !== "all" && !n && filter !== id) continue;
     $("chips").append(el("button", { class: filter === id ? "on" : "", on: { click: () => ((filter = id), draw()) } }, label, el("b", {}, String(n))));
   }
 
   const q = $("search").value.trim().toLowerCase();
   const test = (FILTERS.find((f) => f[0] === filter) || FILTERS[0])[2];
-  const rows = sales.filter(test).filter((r) => {
+  const rows = kept().filter(test).filter((r) => {
     if (!q) return true;
     const o = online[r.id];
     return [r.name, ...INFO_FIELDS.map((f) => r[f]), r.payment, r.until, r.key, r.by, o && o.machine].join(" ").toLowerCase().includes(q);
   });
-  $("soldCount").textContent = sales.length ? String(sales.length) : "";
+  $("soldCount").textContent = kept().length ? String(kept().length) : "";
   const body = $("rows");
   body.textContent = "";
   for (const r of rows) {
@@ -711,7 +728,8 @@ function draw() {
     if (open) body.append(details(r));
   }
   $("empty").hidden = rows.length > 0;
-  $("empty").textContent = sales.length ? "Nothing matches." : "No key yet. Each key you generate (not a test key) is added here.";
+  $("empty").textContent = kept().length ? "Nothing matches." : "No key yet. Each key you generate (not a test key) is added here.";
+  drawBin();
 }
 $("search").oninput = draw;
 
@@ -736,6 +754,7 @@ function details(r) {
     a.kind === "on" ? btn("Free this key", () => free(r)) : null,
     net === "ok" ? (a.kind === "blocked" ? btn("Unblock", () => block(r, false)) : btn("Block", () => block(r, true), "danger")) : null,
     net === "ok" ? btn("History", () => history(r)) : null,
+    btn("Delete", () => del(r), "danger"),
   );
   const hist = historyBox(r);
   return el("tr", { class: "more", on: { click: (e) => e.stopPropagation() } }, el("td", { colSpan: 3 }, facts, acts, hist));
@@ -743,20 +762,20 @@ function details(r) {
 
 async function free(r) {
   const o = online[r.id];
-  if (!(await confirmBox("Free this key?", `${r.name}'s key is activated on ${o.machine}. Freed, it can be activated on another computer; the old one stops within 30 days (at its next check online).`, "Free the key"))) return;
+  if (!(await confirmBox("Free this key?", `${r.name}'s key is activated on ${o.machine}. Freed, it can be activated on another computer. The old one stops at once if Nerdy is open and online there, otherwise at its next check online.`, "Free the key"))) return;
   const out = await call("free", { id: r.id });
   if (!out.ok) return toast(out.error === "offline" ? "No internet: try again once online" : "Could not free it: " + out.error);
   toast("Freed: the teacher can paste the same key on the new computer");
   loadStatuses();
 }
 async function block(r, on) {
-  if (on && !(await confirmBox("Block this key?", `${r.name}'s key will stop working: at the next check online (within 30 days), Nerdy removes it, and it cannot be activated again until you unblock it.`, "Block the key"))) return;
+  if (on && !(await confirmBox("Block this key?", `${r.name}'s key will stop working: at once if Nerdy is open and online on the teacher's computer, otherwise at its next start online. It cannot be activated again until you unblock it.`, "Block the key"))) return;
   const out = await call("block", { id: r.id, blocked: on });
   if (!out.ok) return toast(out.error === "offline" ? "No internet: try again once online" : "Could not do it: " + out.error);
   toast(on ? "Blocked" : "Unblocked");
   loadStatuses();
 }
-const WHAT = { activated: "Activated", "refused-other-machine": "Refused on another computer", "refused-blocked": "Refused (blocked)", freed: "Freed", blocked: "Blocked", unblocked: "Unblocked", "check-moved": "Old computer told it moved", "check-freed": "Old computer told it was freed", "check-blocked": "Computer told it is blocked" };
+const WHAT = { activated: "Activated", "refused-other-machine": "Refused on another computer", "refused-blocked": "Refused (blocked)", freed: "Freed", blocked: "Blocked", unblocked: "Unblocked", "check-moved": "Old computer told it moved", "check-freed": "Old computer told it was freed", "check-blocked": "Computer told it is blocked", deleted: "Deleted (in the bin)", restored: "Restored from the bin", adopted: "Kept by its computer" };
 const histories = {}; // "made|id" -> what History shows (kept, so a refresh of the list does not wipe it)
 async function history(r) {
   const line = r.made + "|" + r.id;
@@ -798,6 +817,66 @@ function edit(r) {
   box.querySelector("#e_phone").focus();
 }
 
+// ---- the bin ----
+// A deleted key goes to the Bin with its older (renewed) lines and stops working: the activation server refuses it and
+// rings the teacher's Nerdy if it is open. Shared with the team like the list.
+const sharedNote = (out, done, later) => (out.shared && out.shared.ok ? done : later);
+async function del(r) {
+  const yes = await confirmBox("Delete this key?", `${r.name}'s key goes to the Bin and stops working: at once if Nerdy is open and online on the teacher's computer, otherwise at its next start online. Restore it from the Bin to make it work again.`, "Delete the key");
+  if (!yes) return;
+  const out = await call("delete", { key: r.key, made: r.made });
+  if (out.error) return toast("Could not delete it: " + out.error);
+  openRow = null;
+  toast(sharedNote(out, "Deleted: the key no longer works", "Deleted: it stops working once this computer is online"));
+  loadSales().then(() => net !== "no-server" && loadStatuses());
+}
+async function restore(r) {
+  const out = await call("restore", { key: r.key, made: r.made });
+  if (out.error) return toast("Could not restore it: " + out.error);
+  toast(sharedNote(out, "Restored: the teacher pastes the key again to use Nerdy", "Restored: it works again once this computer is online"));
+  loadSales().then(() => net !== "no-server" && loadStatuses());
+}
+async function forget(r) {
+  if (!(await confirmBox("Delete forever?", `Nothing about ${r.name} is kept, on this computer or the team's, and this key never works again. This cannot be undone.`, "Delete forever"))) return;
+  const out = await call("forget", { key: r.key, made: r.made });
+  if (out.error) return toast("Could not do it: " + out.error);
+  toast("Deleted forever");
+  loadSales().then(() => net !== "no-server" && loadStatuses());
+}
+/** one line per key in the bin (its newest line) */
+const binned = () => {
+  const seen = new Set();
+  return sales.filter((r) => r.deleted && !seen.has(r.id) && seen.add(r.id));
+};
+$("emptyBin").onclick = async () => {
+  const n = binned().length;
+  if (!(await confirmBox("Empty the bin?", `${n === 1 ? "1 key is" : n + " keys are"} deleted forever: nothing about ${n === 1 ? "that teacher" : "those teachers"} is kept, and ${n === 1 ? "it" : "they"} never work again. This cannot be undone.`, "Empty the bin"))) return;
+  const out = await call("emptyBin");
+  if (out.error) return toast("Could not do it: " + out.error);
+  toast("The bin is empty");
+  loadSales().then(() => net !== "no-server" && loadStatuses());
+};
+function drawBin() {
+  const rows = binned();
+  $("binCount").textContent = rows.length ? String(rows.length) : "";
+  $("emptyBin").hidden = !rows.length;
+  $("binEmpty").hidden = rows.length > 0;
+  const body = $("binRows");
+  body.textContent = "";
+  const btn = (label, run, cls = "") => el("button", { class: "btn small " + cls, on: { click: run } }, label);
+  for (const r of rows) {
+    const sub = [r.phone, r.wilaya, r.school].filter(Boolean).join(" · ");
+    const o = online[r.id];
+    // "stopped" once the team's list has it and the server refuses the key; until then it waits for this computer to be online
+    const state = net === "ok" && o && o.deleted ? el("span", { class: "badge blocked" }, "Not working") : el("span", { class: "badge off" }, "Stops once online");
+    body.append(el("tr", {},
+      el("td", { class: "name" }, el("b", { dir: "auto" }, r.name), sub ? el("small", { dir: "auto" }, sub) : null),
+      el("td", { class: "state" }, nice(r.deleted), el("br"), state),
+      el("td", { class: "binacts" }, btn("Restore", () => restore(r)), btn("Delete forever", () => forget(r), "danger")),
+    ));
+  }
+}
+
 // ---- tabs and checking a key ----
 $("app").querySelector(".tabs").onclick = (e) => {
   const b = e.target.closest("button[data-tab]");
@@ -805,6 +884,7 @@ $("app").querySelector(".tabs").onclick = (e) => {
   for (const x of b.parentElement.querySelectorAll("button[data-tab]")) x.classList.toggle("on", x === b);
   $("tabSold").hidden = b.dataset.tab !== "sold";
   $("tabInspect").hidden = b.dataset.tab !== "inspect";
+  $("tabBin").hidden = b.dataset.tab !== "bin";
   if (b.dataset.tab === "inspect") $("inspectKey").focus();
 };
 $("inspectKey").oninput = async () => {
@@ -827,7 +907,7 @@ $("inspectKey").oninput = async () => {
   out.append(dl);
   if (r.genuine) {
     const s = await call("status", { id: r.id });
-    st.textContent = !s.ok ? (s.error === "no-server" ? "Server not set" : "No internet") : !s.rows.length ? "Not activated" : s.rows[0].blocked ? "Blocked" : s.rows[0].machine ? `Activated on ${s.rows[0].machine} since ${nice(s.rows[0].activated_at)}` : "Not activated (freed)";
+    st.textContent = !s.ok ? (s.error === "no-server" ? "Server not set" : "No internet") : !s.rows.length ? "Not activated" : s.rows[0].deleted ? "Deleted (in the bin): does not work" : s.rows[0].blocked ? "Blocked" : s.rows[0].machine ? `Activated on ${s.rows[0].machine} since ${nice(s.rows[0].activated_at)}` : "Not activated (freed)";
   } else st.textContent = "—";
 };
 

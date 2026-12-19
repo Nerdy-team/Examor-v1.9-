@@ -1,6 +1,6 @@
 // The real desktop app (a development build with a hidden window) against a local activation server, with throwaway keys
 // and two pretend computers (NERDY_TEST_MACHINE, development builds only): activation screen, forged/ended keys, offline,
-// activation, offline restart, another computer refused, freed and moved, blocked, grace days.
+// activation, offline restart, another computer refused, freed and moved, grace days, blocked and deleted while open (the live link), blocked while closed.
 //   node scripts/licence/test/desktop.e2e.mjs [--shots <folder>]
 // Windows. Builds src-tauri with its own app identity (com.examor.licencetests: its own data folder, never the real app's),
 // the first time takes several minutes. Needs no other dev server running in this folder.
@@ -155,12 +155,47 @@ try {
   await shot(s, "desktop-5-grace.png");
   await quit(s);
 
-  // blocked: B loses it at its next check
-  t.ok((await post(server.url + "/v1/admin", S.adminRequest(keys.master, { action: "block", id, blocked: true }))).ok, "(the seller blocks the key)");
+  // blocked while B is open and online: the live link rings it, B loses the licence within seconds, without a restart
+  const admin = (body) => post(server.url + "/v1/admin", S.adminRequest(keys.master, body));
   s = await launch("B");
-  await checkAgain(s);
+  await sleep(8000); // the page settles and opens its live link
+  t.ok((await activation(s).count()) === 0, "(computer B is open with its licence)");
+  let t0 = Date.now();
+  t.ok((await admin({ action: "block", id, blocked: true })).ok, "(the seller blocks the key)");
+  await activation(s).waitFor({ timeout: 20000 });
+  let took = Date.now() - t0;
+  t.ok(took < 10000 && (await s.page.getByTestId("licence-before").textContent()).includes("disabled"), `blocked while open: B shows the activation screen after ${took} ms, saying the key was disabled`);
+  t.ok(!existsSync(join(DATA, "test-computer-B", "licence.key")), "blocked: B's key and proof removed");
+  await shot(s, "desktop-6-blocked-live.png");
+
+  // unblocked: the key is pasted again; then deleted to the bin from the key maker, while open: the same at once
+  await admin({ action: "block", id, blocked: false });
+  await paste(s, key);
+  await activation(s).waitFor({ state: "detached", timeout: 30000 });
+  t.ok((await status(s)).state === "active", "unblocked: the same key works again once pasted");
+  await sleep(4000);
+  const made = new Date().toISOString();
+  const line = { made, id, name: "Test teacher", key, by: "PC-A", edited: made, info: {} };
+  await admin({ action: "sales-sync", put: [line] });
+  t0 = Date.now();
+  await admin({ action: "sales-sync", put: [{ ...line, edited: new Date(Date.now() + 1000).toISOString(), deleted: new Date().toISOString() }] });
+  await activation(s).waitFor({ timeout: 20000 });
+  took = Date.now() - t0;
+  t.ok(took < 10000, `deleted to the bin while open: B loses it after ${took} ms`);
+  await quit(s);
+
+  // blocked while B was closed: it loses the licence at its next start online
+  await admin({ action: "sales-sync", put: [{ ...line, edited: new Date(Date.now() + 2000).toISOString(), deleted: "" }] });
+  s = await launch("B");
   await activation(s).waitFor({ timeout: 60000 });
-  t.ok((await s.page.getByTestId("licence-before").textContent()).includes("disabled"), "computer B: blocked, the activation screen says the key was disabled");
+  await paste(s, key);
+  await activation(s).waitFor({ state: "detached", timeout: 30000 });
+  await quit(s);
+  t.ok((await admin({ action: "block", id, blocked: true })).ok, "(the seller blocks the key while B is closed)");
+  await sleep(62000); // (an app started again within a minute of its last check does not check again)
+  s = await launch("B");
+  await activation(s).waitFor({ timeout: 60000 });
+  t.ok((await s.page.getByTestId("licence-before").textContent()).includes("disabled"), "computer B: blocked while closed, loses it at its next start online");
   await quit(s);
 } catch (e) {
   t.ok(false, "stopped: " + e.message);
