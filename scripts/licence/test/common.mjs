@@ -87,10 +87,10 @@ export function serverDeps() {
 /**
  * Runs the activation server on this computer (`wrangler dev`), its database in `data` (made empty when not given).
  * The rate limit is off unless `rateLimit` (the tests send many requests at once). `buildToken`: what the GitHub build
- * sends to upload a version (the real one is a secret on the real server).
+ * sends to upload a version (the real one is a secret on the real server). `vars`: more settings (a pretend GitHub).
  * -> { url, stop(), start() } (stop/start: to try what the app and the key maker do offline)
  */
-export async function localServer({ masterHex, proofKey, data, port, rateLimit = false, buildToken = "test-build-token" }) {
+export async function localServer({ masterHex, proofKey, data, port, rateLimit = false, buildToken = "test-build-token", vars = {} }) {
   serverDeps();
   const own = !data;
   data ??= tempFolder("nerdy-server-");
@@ -111,7 +111,7 @@ export async function localServer({ masterHex, proofKey, data, port, rateLimit =
     running: () => !!child,
     async start() {
       if (child) return;
-      child = spawn("node", [WRANGLER, "dev", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", data, "--var", `MASTER_PUBLIC:${masterHex}`, "--var", `PROOF_KEY:${proofKey}`, "--var", `RATE_LIMIT_OFF:${rateLimit ? "0" : "1"}`, "--var", `BUILD_TOKEN:${buildToken}`], {
+      child = spawn("node", [WRANGLER, "dev", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", data, "--var", `MASTER_PUBLIC:${masterHex}`, "--var", `PROOF_KEY:${proofKey}`, "--var", `RATE_LIMIT_OFF:${rateLimit ? "0" : "1"}`, "--var", `BUILD_TOKEN:${buildToken}`, ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])], {
         cwd: SERVER_DIR,
         stdio: "ignore",
         detached: process.platform !== "win32",
@@ -186,4 +186,30 @@ export async function keyMaker(env) {
     child.on("exit", () => fail(new Error("the key maker stopped")));
   });
   return { url, child };
+}
+
+/**
+ * A pretend GitHub for the key maker's "Build new version" (the server's GITHUB_API): takes workflow dispatches and
+ * lists them as runs named "Build Nerdy <version>". -> { url, dispatches, runs, close() }; set `fail` to answer 422.
+ */
+export async function fakeGitHub() {
+  const { createServer: http } = await import("node:http");
+  const state = { dispatches: [], runs: [], fail: false, auth: [] };
+  const server = http(async (req, res) => {
+    let raw = "";
+    for await (const c of req) raw += c;
+    state.auth.push(req.headers.authorization);
+    const send = (code, body) => (res.writeHead(code, { "content-type": "application/json" }), res.end(body === undefined ? "" : JSON.stringify(body)));
+    if (req.method === "POST" && /\/actions\/workflows\/build-update\.yml\/dispatches$/.test(req.url)) {
+      if (state.fail) return send(422, { message: "Workflow does not have 'workflow_dispatch' trigger" });
+      const body = JSON.parse(raw);
+      state.dispatches.push({ path: req.url, ...body });
+      state.runs.unshift({ display_title: `Build Nerdy ${body.inputs.version}`, status: "queued", conclusion: null, html_url: `https://github.example/run/${state.runs.length + 1}`, created_at: new Date().toISOString() });
+      return send(204);
+    }
+    if (req.method === "GET" && /\/actions\/workflows\/build-update\.yml\/runs/.test(req.url)) return send(200, { workflow_runs: state.runs });
+    send(404, { message: "Not Found" });
+  });
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  return { url: `http://127.0.0.1:${server.address().port}`, ...state, state, close: () => server.close() };
 }

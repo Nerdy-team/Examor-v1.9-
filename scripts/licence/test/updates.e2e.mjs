@@ -3,12 +3,13 @@
 // OK, everyone, stop), what each copy is offered (licensed only, required, going back) and the live link's "update".
 //   node scripts/licence/test/updates.e2e.mjs
 import { randomBytes } from "node:crypto";
-import { load, localServer, post, tester, throwawayKeys } from "./common.mjs";
+import { fakeGitHub, load, localServer, post, tester, throwawayKeys } from "./common.mjs";
 
 const t = tester("updates");
 const S = await load("scripts/licence/signer.mjs");
 const keys = throwawayKeys();
-const server = await localServer({ ...keys, buildToken: "build-secret" });
+const gh = await fakeGitHub();
+const server = await localServer({ ...keys, buildToken: "build-secret", vars: { GITHUB_TOKEN: "gh-test", GITHUB_API: gh.url } });
 const base = server.url;
 const activate = (body) => post(base + "/v1/activate", body);
 const admin = (body) => post(base + "/v1/admin", S.adminRequest(keys.master, { by: "PC-TEST", ...body }));
@@ -133,6 +134,29 @@ try {
   t.ok(r.events.some((e) => e.version === "1.0.1" && e.what === "tested" && e.by === "PC-TEST") && r.events.some((e) => e.what === "built" && e.by === "github"), "its history says who did what");
   t.ok(r.releases[0].notes.fr === notes.fr, "the notes come back in the three languages");
 
+  // the key maker's "Build new version": the next number, asked of GitHub through the server
+  r = await admin({ action: "updates" });
+  t.ok(r.next === "1.0.5" && r.nextBig === "1.1.0" && r.github === "ok", `next numbers after 1.0.4: ${r.next}, bigger ${r.nextBig}`);
+  r = await admin({ action: "update-build" });
+  const d = gh.dispatches[0];
+  t.ok(r.ok && r.version === "1.0.5", "Build new version asks for 1.0.5");
+  t.ok(d && d.ref === "main" && d.inputs.version === "1.0.5" && d.inputs.by === "PC-TEST" && /\/repos\/dhdhsjse\/Examor-v1\.9-\//.test(d.path), "GitHub is asked to build main at 1.0.5 for PC-TEST, in the team's repository");
+  t.ok(gh.auth.every((a) => a === "Bearer gh-test"), "with the server's GitHub token (never the key maker's)");
+  r = await admin({ action: "update-build", bigger: true });
+  t.ok(r.version === "1.1.0", "a bigger update: 1.1.0");
+  r = await admin({ action: "updates" });
+  t.ok(r.next === "1.1.1", "a number asked for is taken at once: next is 1.1.1");
+  const b = r.builds.find((x) => x.version === "1.1.0");
+  t.ok(b?.by === "PC-TEST" && b.run?.status === "queued" && b.run.url.startsWith("https://"), "the list shows each build with GitHub's state and link");
+  t.ok(r.events.some((e) => e.what === "build-asked" && e.version === "1.0.5"), "the history says who asked for a build");
+  gh.state.fail = true;
+  r = await admin({ action: "update-build" });
+  t.ok(r.error === "github" && /workflow_dispatch/.test(r.message), "GitHub refusing is told with its reason");
+  t.ok((await admin({ action: "updates" })).next === "1.1.1", "a refused build takes no number");
+  await upload("1.0.5", randomBytes(3000));
+  r = await admin({ action: "updates" });
+  t.ok(r.releases.some((x) => x.version === "1.0.5" && x.stage === "ready"), "once GitHub uploads it, the version is READY");
+
   // a blocked key gets nothing
   await admin({ action: "block", id: plain.id, blocked: true });
   t.ok((await check(plain, A, "1.0.0")).status === 403 && (await file(plain, A, "1.0.4")).status === 403, "a blocked key: no update, no download");
@@ -141,5 +165,6 @@ try {
   t.ok(false, "stopped: " + (e.stack ?? e.message));
 } finally {
   server.close();
+  gh.close();
 }
 t.done();

@@ -1,5 +1,6 @@
 // Runs the licence tests one after the other and sums them up. Throwaway keys only: the real keys and server are never used.
-//   npm run test:licence                     the app's licence code (vitest + cargo), the server, the key maker, the team
+//   npm run test:licence                     the app's licence code (vitest + cargo), the server, the key maker (keys and
+//                                            updates), the team
 //   npm run test:licence -- --desktop        + the real desktop app, a real installed copy updating itself, the updates'
 //                                            build script (Windows, builds them: several minutes)
 //   npm run test:licence -- --only team,server
@@ -22,6 +23,7 @@ const ALL = [
   ["server", "the activation server", "node", [join(REPO, "scripts/licence/test/server.e2e.mjs")]],
   ["updates", "the server's update service (releases, test keys first, stop, live link)", "node", [join(REPO, "scripts/licence/test/updates.e2e.mjs")]],
   ["keymaker", "the key maker", "node", [join(REPO, "scripts/licence/test/keymaker.e2e.mjs"), ...withShots]],
+  ["keymaker-updates", "the key maker's Updates tab (Build through a pretend GitHub, test keys first, everyone, stop)", "node", [join(REPO, "scripts/licence/test/keymaker-updates.e2e.mjs"), ...withShots]],
   ["team", "two team computers sharing the list", "node", [join(REPO, "scripts/licence/test/team.e2e.mjs"), ...withShots]],
   ["desktop", "the real desktop app, two pretend computers", "node", [join(REPO, "scripts/licence/test/desktop.e2e.mjs"), ...withShots]],
   ["desktop-update", "a real installed test copy updating itself and going back", "node", [join(REPO, "scripts/licence/test/update-desktop.e2e.mjs")]],
@@ -44,7 +46,7 @@ for (const [name, what, cmd, cmdArgs, extra] of chosen) {
   results.push([name, r.status === 0, Math.round((Date.now() - start) / 1000)]);
 }
 console.log("\n=== Summary");
-for (const [name, good, secs] of results) console.log(`  ${good ? "OK  " : "FAIL"}  ${name.padEnd(9)} ${secs} s`);
+for (const [name, good, secs] of results) console.log(`  ${good ? "OK  " : "FAIL"}  ${name.padEnd(16)} ${secs} s`);
 if (!args.includes("--desktop") && !only) console.log("  (the desktop app test is left out: add --desktop)");
 if (shots) console.log(`  screenshots in ${shots}`);
 process.exit(results.every(([, good]) => good) ? 0 : 1);

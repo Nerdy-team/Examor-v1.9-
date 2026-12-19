@@ -14,6 +14,7 @@ import { spawn } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { hostname } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LICENCES, SALES, SETTINGS } from "./folder.mjs";
@@ -29,6 +30,8 @@ const IDLE_LOCK = 15 * 60_000; // forget the unlocked key after this long withou
 const GONE = 150_000;
 /** a mark shown on the page (the practice setup says "TEST KEYS") */
 const LABEL = String(process.env.NERDY_KEYMAKER_LABEL ?? "").slice(0, 40);
+/** this computer, as the updates' history names who did what */
+const WHO = hostname().replace(/[^\p{L}\p{N} ._-]+/gu, "").slice(0, 60);
 
 let privateKey = null;
 let lastUse = 0;
@@ -182,7 +185,16 @@ const api = {
   forget: async (line) => (unlocked(), binned(forgetLine(line))),
   emptyBin: async () => (unlocked(), binned(emptyBin())),
   markTest: async (line) => (unlocked(), binned(setTest(line, line?.test === true))),
+  // the updates (the Updates tab): GitHub builds main, the team releases each version to the test keys, then everyone
+  updates: async () => askServer({ action: "updates" }),
+  updateBuild: async ({ bigger }) => askServer({ action: "update-build", bigger: bigger === true, by: WHO }),
+  updateRelease: async ({ version, to, notes, required }) =>
+    askServer({ action: "update-release", version: String(version), to: to === "all" ? "all" : "test", notes: notesIn(notes), required: required === true, by: WHO }),
+  updateTested: async ({ version, ok }) => askServer({ action: "update-tested", version: String(version), ok: ok === true, by: WHO }),
+  updateStop: async ({ version }) => askServer({ action: "update-stop", version: String(version), by: WHO }),
 };
+/** the notes typed in the Updates tab: the three languages, as text */
+const notesIn = (n) => ({ ar: String(n?.ar ?? "").slice(0, 2000), fr: String(n?.fr ?? "").slice(0, 2000), en: String(n?.en ?? "").slice(0, 2000) });
 async function binned(lines) {
   return { lines, shared: await syncShared() };
 }

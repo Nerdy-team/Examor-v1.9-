@@ -51,8 +51,13 @@ Online now (deployed 2026-12-18): `https://nerdy-licence.mo3tazx.workers.dev`, d
 2. In this folder: `npx wrangler r2 bucket create nerdy-updates`
 3. `npx wrangler secret put BUILD_TOKEN`: paste a long random text (the GitHub build's upload password; the same text
    goes into the GitHub build's secrets).
-4. `npm run deploy` (until step 1 is done, a deploy fails on the `[[r2_buckets]]` lines of `wrangler.toml`).
-5. Keep `../licences/nerdy-update.key` safe (a USB stick next to the other keys) and put it into the GitHub build's
+4. The key maker's **Build** button asks GitHub through this server, so the server needs a GitHub token: github.com →
+   Settings → Developer settings → Fine-grained tokens → Generate new token; Repository access: only
+   `dhdhsjse/Examor-v1.9-`; Permissions: **Actions: Read and write** (nothing else); an expiry date you will remember
+   (a new token is put the same way). Then `npx wrangler secret put GITHUB_TOKEN` and paste it. The repo's name is
+   `GITHUB_REPO` in `wrangler.toml`. Without the token the key maker says so and only the Build button is off.
+5. `npm run deploy` (until step 1 is done, a deploy fails on the `[[r2_buckets]]` lines of `wrangler.toml`).
+6. Keep `../licences/nerdy-update.key` safe (a USB stick next to the other keys) and put it into the GitHub build's
    secrets. **Lost, no copy sold can ever be updated again**: they would all need a new installer by hand.
 
 ## Changing the address

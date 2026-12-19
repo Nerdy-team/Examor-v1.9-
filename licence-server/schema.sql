@@ -69,3 +69,11 @@ CREATE TABLE IF NOT EXISTS release_events (
   by       TEXT NOT NULL DEFAULT ''         -- the team member's computer (key maker) or "github"
 );
 CREATE INDEX IF NOT EXISTS release_events_by_version ON release_events (version, at);
+-- The builds a team member asked GitHub for (the key maker's "Build new version"): each takes the next number at once, so
+-- two asked one after the other never get the same one. A build that failed on GitHub leaves its number unused.
+CREATE TABLE IF NOT EXISTS builds (
+  version   TEXT PRIMARY KEY,
+  ord       INTEGER NOT NULL,
+  by        TEXT NOT NULL DEFAULT '',
+  asked_at  TEXT NOT NULL
+);

@@ -129,6 +129,28 @@
   .modal .card { width: 440px; }
   .modal p { color: var(--muted); margin: 6px 0 12px; }
 
+  /* the Updates tab */
+  .updbuild { display: flex; gap: 12px; align-items: center; background: var(--soft); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+  .updbuild .grow { flex: 1; }
+  .updbuild b { display: block; }
+  .updbuild small { color: var(--muted); font-size: 12.5px; }
+  .updbuild .check { margin: 0; white-space: nowrap; }
+  .builds { margin-bottom: 12px; }
+  .builds div { display: flex; gap: 10px; align-items: center; font-size: 13px; padding: 7px 10px; border-radius: 9px; background: #f5f8fd; margin-bottom: 6px; }
+  .builds div.failed { background: #fdf0ee; }
+  .builds .grow { flex: 1; }
+  .builds a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  .badge.ready { background: var(--soft); color: var(--ink); }
+  .badge.testing { background: #fff1db; color: var(--warn); }
+  .badge.stopped { background: #fde8e6; color: var(--bad); }
+  .badge.req { background: #ede7fb; color: #5b3cc4; margin-left: 6px; }
+  td.ver b { font-size: 15px; }
+  .notes3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .notes3 textarea { resize: vertical; min-height: 76px; font-size: 13px; }
+  .steps { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); margin: 2px 0 10px; }
+  .steps span.done { color: var(--good); font-weight: 600; }
+  .steps span.now { color: var(--ink); font-weight: 700; }
+
   .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: #1d1d1f; color: #fff; padding: 8px 14px; border-radius: 10px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 6; }
   .toast.on { opacity: 1; }
 </style>
@@ -245,6 +267,7 @@
       <button data-tab="tests">Test keys<span class="count" id="testCount"></span></button>
       <button data-tab="inspect">Check a key</button>
       <button data-tab="bin">Bin<span class="count" id="binCount"></span></button>
+      <button data-tab="updates">Updates<span class="count" id="updCount"></span></button>
       <div class="grow"></div>
       <button class="btn small" id="refreshBtn" title="Share the list with the team and ask which keys are activated">Refresh</button>
     </div>
@@ -270,6 +293,21 @@
         <tbody id="binRows"></tbody>
       </table>
       <div class="empty" id="binEmpty" hidden>The bin is empty.</div>
+    </div>
+
+    <div id="tabUpdates" hidden>
+      <div class="banner" id="updBanner" hidden><span class="grow" id="updBannerText"></span></div>
+      <div class="updbuild">
+        <div class="grow"><b>Build a new version</b><small>GitHub builds the branch <b style="display:inline">main</b> (about 20 minutes); it then waits below as Ready. Nobody gets it until it is released.</small></div>
+        <label class="check" title="A bigger change: 1.1.0 instead of 1.0.x"><input type="checkbox" id="updBig"> Bigger update</label>
+        <button class="btn primary" id="updBuildBtn" disabled>Build</button>
+      </div>
+      <div class="builds" id="updBuilds"></div>
+      <table>
+        <thead><tr><th>Version</th><th>Out to</th><th>Built</th></tr></thead>
+        <tbody id="updRows"></tbody>
+      </table>
+      <div class="empty" id="updEmpty" hidden></div>
     </div>
 
     <div id="tabInspect" class="inspect" hidden>
@@ -897,12 +935,184 @@ function drawBin() {
   }
 }
 
+// ---- the updates ----
+// GitHub builds main as the next version (asked through the activation server, which holds the GitHub token); the
+// version waits as Ready; it goes to the test keys first, someone ticks Tested OK, then everyone. Stop takes it back:
+// the teachers who installed it are sent back to the newest version still out.
+let upd = null;         // the server's answer: releases, events, builds, next, nextBig, github
+let updError = "";      // why the list could not be read
+let updOpen = null;     // the version open
+const updDrafts = {};   // version -> {ar, fr, en, required}: what is typed, kept while the list refreshes
+let updTimer = null;
+const STAGE = { ready: ["ready", "Ready · not out"], test: ["testing", "Test keys"], all: ["active", "Everyone"], stopped: ["stopped", "Stopped"] };
+const UWHAT = { "build-asked": "Build asked", built: "Built by GitHub", test: "Released to the test keys", tested: "Ticked Tested OK", untested: "Tested OK unticked", all: "Released to everyone", stopped: "Stopped", notes: "Notes or Required changed" };
+const NET_SAY = { offline: "Can't reach the activation server (no internet?).", "no-server": "Set the activation server's address (Server, top right) to see the updates." };
+
+async function loadUpdates() {
+  // (not while notes are being typed: drawing again would take the cursor away; look again a little later)
+  const typing = document.activeElement && document.activeElement.tagName === "TEXTAREA" && document.activeElement.closest("#updRows");
+  if (typing && upd) {
+    clearTimeout(updTimer);
+    updTimer = setTimeout(loadUpdates, 15000);
+    return;
+  }
+  try {
+    const out = await call("updates");
+    if (out.error === "locked") return;
+    if (!out.ok) {
+      updError = NET_SAY[out.error] || "The server could not answer: " + out.error;
+      upd = upd && out.error === "offline" ? upd : null;
+    } else {
+      updError = "";
+      upd = out;
+    }
+  } catch (e) { updError = e.message; }
+  drawUpdates();
+  // while GitHub builds, look again every 30 seconds
+  clearTimeout(updTimer);
+  if (!$("tabUpdates").hidden && building().length) updTimer = setTimeout(loadUpdates, 30000);
+}
+
+/** the builds asked for that are not a version yet (still building, or failed), from the last 3 days */
+const building = () => (upd ? upd.builds.filter((b) => !upd.releases.some((r) => r.version === b.version) && Date.now() - Date.parse(b.asked_at) < 3 * 86400000) : []);
+/** a moment from the server (UTC) in this computer's own time: "20 Dec 2026 00:00" */
+const stamp = (iso) => {
+  const d = iso ? new Date(iso) : null;
+  if (!d || isNaN(d)) return "";
+  return `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} ${d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+};
+
+function drawUpdates() {
+  const rels = upd ? upd.releases : [];
+  $("updCount").textContent = building().length ? "·" : "";
+  $("updBanner").hidden = !updError && !(upd && upd.github !== "ok");
+  $("updBannerText").textContent = updError || (upd && upd.github === "not-set" ? "The server has no GitHub token yet, so Build can't start a build (scripts/update/README.md). Versions built by hand on GitHub still show here." : upd && upd.github === "unreachable" ? "GitHub did not answer: the builds' progress is not shown for now." : "");
+  const big = $("updBig").checked;
+  const next = upd ? (big ? upd.nextBig : upd.next) : "";
+  $("updBuildBtn").textContent = next ? "Build " + next : "Build";
+  $("updBuildBtn").disabled = !upd || upd.github === "not-set";
+
+  // the builds on their way
+  const box = $("updBuilds");
+  box.textContent = "";
+  for (const b of building()) {
+    const run = b.run;
+    const failed = run && run.status === "completed" && run.conclusion !== "success";
+    const what = !run ? "Asked · waiting for GitHub to start" : run.status === "completed" ? (failed ? "Failed on GitHub" : "Built · uploading") : run.status === "in_progress" ? "Building on GitHub…" : "Waiting on GitHub (queued)";
+    box.append(el("div", { class: failed ? "failed" : "" },
+      el("b", {}, b.version), el("span", { class: "grow" }, `${what} · asked by ${b.by || "?"} ${stamp(b.asked_at)}`),
+      run && run.url ? el("a", { href: run.url, target: "_blank", rel: "noopener" }, "Open on GitHub") : null,
+    ));
+  }
+
+  const body = $("updRows");
+  body.textContent = "";
+  for (const r of rels) {
+    const open = updOpen === r.version;
+    const [cls, label] = STAGE[r.stage] || ["off", r.stage];
+    body.append(el("tr", { class: "row" + (open ? " open" : ""), on: { click: () => ((updOpen = open ? null : r.version), drawUpdates()) } },
+      el("td", { class: "ver" }, el("b", {}, r.version), r.required ? el("span", { class: "badge req" }, "Required") : null),
+      el("td", { class: "state" }, el("span", { class: "badge " + cls }, label), r.stage === "test" && r.tested ? el("small", {}, " · Tested OK") : null),
+      el("td", {}, stamp(r.built_at), el("br"), el("small", {}, [eventBy(r.version, "built"), r.commit_sha && r.commit_sha.slice(0, 7)].filter(Boolean).join(" · "))),
+    ));
+    if (open) body.append(updDetails(r));
+  }
+  $("updEmpty").hidden = rels.length > 0 || (!upd && !!updError);
+  $("updEmpty").textContent = upd ? "No version yet. Build one, or upload the launch installer (scripts/update/README.md)." : "Loading…";
+}
+$("updBig").onchange = drawUpdates;
+
+const eventBy = (version, what) => {
+  const e = upd && upd.events.find((x) => x.version === version && x.what === what);
+  return e && e.by ? "by " + e.by : "";
+};
+/** the newest version out to everyone other than this one: where the copies on a stopped version are sent */
+const fallbackFor = (v) => {
+  const r = upd.releases.find((x) => x.stage === "all" && x.version !== v);
+  return r ? r.version : null;
+};
+
+function updDetails(r) {
+  const draft = (updDrafts[r.version] ||= { ...r.notes, required: !!r.required });
+  const area = (lang, label, dir) => el("div", {}, el("label", {}, label),
+    el("textarea", { class: "field", dir, value: draft[lang] || "", placeholder: "What is new (optional)", on: { input: (e) => (draft[lang] = e.target.value) } }));
+  const changed = () => ["ar", "fr", "en"].some((l) => (draft[l] || "") !== (r.notes[l] || "")) || draft.required !== !!r.required;
+  const btn = (label, run, cls = "", disabled = false) => el("button", { class: "btn small " + cls, disabled, on: { click: (e) => (e.stopPropagation(), run()) } }, label);
+  const steps = ["ready", "test", "all"].map((st, i, all) => {
+    const at = all.indexOf(r.stage);
+    return el("span", { class: r.stage === st ? "now" : at > i ? "done" : "" }, ["1 Ready", "2 Test keys", "3 Everyone"][i]);
+  });
+  const acts = el("div", { class: "actions" });
+  if (r.stage === "ready" || r.stage === "stopped") acts.append(btn(r.stage === "stopped" ? "Release to the test keys again" : "Release to the test keys", () => release(r, "test"), "primary"));
+  if (r.stage === "test") {
+    acts.append(
+      el("label", { class: "check", style: "margin:0 8px 0 0" }, el("input", { type: "checkbox", checked: !!r.tested, on: { change: (e) => tested(r, e.target.checked) } }), " Tested OK on a test copy"),
+      btn("Release to everyone", () => release(r, "all"), "primary", !r.tested),
+    );
+  }
+  if (r.stage === "test" || r.stage === "all") acts.append(btn("Save notes", () => (changed() ? release(r, r.stage) : toast("Nothing changed"))));
+  if (r.stage === "test" || r.stage === "all") acts.append(btn("Stop", () => stop(r), "danger"));
+  const hist = upd.events.filter((e) => e.version === r.version);
+  return el("tr", { class: "more", on: { click: (e) => e.stopPropagation() } }, el("td", { colSpan: 3 },
+    r.stage === "stopped" ? el("div", { class: "steps" }, el("span", { class: "now", style: "color:var(--bad)" }, "Stopped: nobody gets it; the copies that installed it are sent back")) : el("div", { class: "steps" }, ...steps.flatMap((x, i) => (i ? [el("span", {}, "→"), x] : [x]))),
+    el("div", { class: "notes3" }, area("ar", "Arabic", "rtl"), area("fr", "French", "ltr"), area("en", "English", "ltr")),
+    el("label", { class: "check" }, el("input", { type: "checkbox", checked: draft.required, on: { change: (e) => ((draft.required = e.target.checked), drawUpdates()) } }), " Required: teachers cannot put it off; editing waits until it is installed"),
+    acts,
+    el("div", { class: "facts", style: "margin-top:12px" },
+      el("div", {}, el("span", {}, "Size"), (r.size / 1048576).toFixed(1) + " MB"),
+      el("div", {}, el("span", {}, "Code"), el("span", { class: "code" }, r.commit_sha ? r.commit_sha.slice(0, 10) : "—")),
+      el("div", {}, el("span", {}, "Built"), stamp(r.built_at)),
+    ),
+    hist.length ? el("div", { class: "history" }, el("ul", {}, ...hist.map((e) => el("li", {}, `${stamp(e.at)} · ${UWHAT[e.what] || e.what}` + (e.by ? ` · ${e.by}` : ""))))) : null,
+  ));
+}
+
+const SAY = { offline: "No internet: try again once online", "not-tested": "Release it to the test keys and tick Tested OK first", "already-out": "It is already out", "not-on-test": "Only while it is on the test keys", "not-out": "It is not out" };
+async function updCall(name, body, done) {
+  const out = await call(name, body);
+  if (out.error === "locked") return false;
+  if (!out.ok) return toast(SAY[out.error] || (out.error === "github" ? "GitHub refused: " + (out.message || out.status) : out.error === "no-github" ? "The server has no GitHub token yet" : "Could not do it: " + out.error)), false;
+  await loadUpdates();
+  if (done) toast(done);
+  return out;
+}
+async function release(r, to) {
+  const d = updDrafts[r.version] || { ...r.notes, required: !!r.required };
+  const notes = { ar: d.ar || "", fr: d.fr || "", en: d.en || "" };
+  if (to === "all" && r.stage !== "all") {
+    const noNotes = !notes.ar.trim() && !notes.fr.trim() && !notes.en.trim();
+    if (!(await confirmBox(`Release ${r.version} to everyone?`, `Every teacher's Nerdy shows the update bar: at once if it is open and online, otherwise at its next start.${d.required ? " It is REQUIRED: editing waits until it is installed." : ""}${noNotes ? " No notes are written: the bar will only say a new version is ready." : ""}`, "Release to everyone"))) return;
+  }
+  if (to === r.stage && d.required && !r.required && r.stage === "all" && !(await confirmBox(`Make ${r.version} required?`, "Teachers who have not installed it yet can no longer put it off: editing waits until it is installed.", "Make it required"))) return;
+  const ok = await updCall("updateRelease", { version: r.version, to, notes, required: !!d.required }, to === r.stage ? "Saved" : to === "test" ? "Released to the test keys" : "Released to everyone");
+  if (ok) delete updDrafts[r.version], drawUpdates();
+}
+async function tested(r, on) {
+  await updCall("updateTested", { version: r.version, ok: on }, on ? "Tested OK: it can go to everyone" : "Unticked");
+}
+async function stop(r) {
+  const back = fallbackFor(r.version);
+  const text = `Nobody gets ${r.version} from now on.` + (back ? ` The teachers who installed it are sent back to ${back} (a required update, their exams are kept).` : " No other version is out to everyone, so the teachers who installed it stay on it until a fixed version is released.");
+  if (!(await confirmBox(`Stop ${r.version}?`, text, "Stop it"))) return;
+  await updCall("updateStop", { version: r.version }, "Stopped");
+}
+$("updBuildBtn").onclick = async () => {
+  const big = $("updBig").checked;
+  const v = big ? upd.nextBig : upd.next;
+  if (!(await confirmBox(`Build ${v}?`, "GitHub builds the latest code on the branch main (about 20 minutes). It then waits here as Ready: nobody gets it until it is released.", "Build " + v))) return;
+  $("updBuildBtn").disabled = true;
+  if (!(await updCall("updateBuild", { bigger: big }, "GitHub is building " + v))) drawUpdates();
+};
+
 // ---- tabs and checking a key ----
 function showTab(tab) {
   for (const x of $("app").querySelectorAll(".tabs button[data-tab]")) x.classList.toggle("on", x.dataset.tab === tab);
   $("tabSold").hidden = tab !== "sold" && tab !== "tests"; // (Teachers and Test keys share the list's view)
   $("tabInspect").hidden = tab !== "inspect";
   $("tabBin").hidden = tab !== "bin";
+  $("tabUpdates").hidden = tab !== "updates";
+  if (tab === "updates") loadUpdates();
+  else clearTimeout(updTimer);
   if ((tab === "sold" || tab === "tests") && tab !== kind) {
     kind = tab;
     filter = "all";

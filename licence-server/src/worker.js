@@ -42,9 +42,12 @@
 // GET /v1/update/file/<version>  the installer, to the same licensed copies (same headers).
 // PUT /v1/build/<version>  from the GitHub build: the installer as the body; Authorization: Bearer <BUILD_TOKEN>,
 //   x-update-signature (the .sig text), x-commit. Kept as "ready": nobody gets it until a team member releases it.
-// Admin actions for updates: updates {} -> {releases, events}; update-release {version, to: "test" | "all", notes,
-//   required, by}; update-tested {version, ok, by}; update-stop {version, by}.
-// (BUILD_TOKEN: a secret, `npx wrangler secret put BUILD_TOKEN`, the same text as the GitHub build's secret.)
+// Admin actions for updates: updates {} -> {releases, events, builds, next, nextBig, github}; update-build {bigger, by}
+//   (asks GitHub to build the next version from main: .github/workflows/build-update.yml); update-release {version,
+//   to: "test" | "all", notes, required, by}; update-tested {version, ok, by}; update-stop {version, by}.
+// (BUILD_TOKEN: a secret, `npx wrangler secret put BUILD_TOKEN`, the same text as the GitHub build's secret.
+//  GITHUB_TOKEN: a secret, a GitHub token that may start the build (Actions: read and write on the repository only);
+//  GITHUB_REPO: "owner/name" in wrangler.toml; GITHUB_API: another GitHub address, for the tests.)
 
 const EPOCH_DAY = 20454; // 2026-01-01
 const GRACE_DAYS = 14;
@@ -278,6 +281,7 @@ async function ensureSchema(env) {
     ),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS release_events (at TEXT NOT NULL, version TEXT NOT NULL, what TEXT NOT NULL, by TEXT NOT NULL DEFAULT '')"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS release_events_by_version ON release_events (version, at)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS builds (version TEXT PRIMARY KEY, ord INTEGER NOT NULL, by TEXT NOT NULL DEFAULT '', asked_at TEXT NOT NULL)"),
   ]);
   schemaReady = true;
 }
@@ -492,17 +496,87 @@ async function buildUpload(request, env, version) {
   return json({ ok: true, version, size: bytes.length, sha256 });
 }
 
+const versionOf = (ord) => `${Math.floor(ord / 1e6)}.${Math.floor(ord / 1e3) % 1000}.${ord % 1000}`;
+const WORKFLOW = "build-update.yml";
+
+/** the next version numbers: after the highest one built or asked for (1.0.0, the launch, when there is none) */
+async function nextVersions(env) {
+  const r = await env.DB.prepare("SELECT max(ord) AS top FROM (SELECT ord FROM releases UNION ALL SELECT ord FROM builds)").first();
+  const top = r?.top ?? ordOf("1.0.0");
+  const major = Math.floor(top / 1e6);
+  const minor = Math.floor(top / 1e3) % 1000;
+  return { next: versionOf(top + 1), nextBig: versionOf(major * 1e6 + (minor + 1) * 1e3) };
+}
+
+/** a request to GitHub's API with the server's token -> {status, body} | null when GitHub is not set up */
+async function github(env, path, init = {}) {
+  if (!env.GITHUB_TOKEN || !env.GITHUB_REPO) return null;
+  const base = (env.GITHUB_API || "https://api.github.com").replace(/\/+$/, "");
+  const r = await fetch(`${base}/repos/${env.GITHUB_REPO}${path}`, {
+    ...init,
+    headers: { authorization: `Bearer ${env.GITHUB_TOKEN}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "nerdy-licence", ...(init.body ? { "content-type": "application/json" } : {}) },
+  });
+  let body = null;
+  try {
+    body = await r.json();
+  } catch {}
+  return { status: r.status, body };
+}
+
+/** the builds asked for lately, with what GitHub says of each (its run is named "Build Nerdy <version>") */
+async function buildsWithRuns(env) {
+  const b = await env.DB.prepare("SELECT * FROM builds ORDER BY ord DESC LIMIT 20").all();
+  const builds = b.results;
+  let runs = [];
+  let reached = false;
+  if (builds.length) {
+    try {
+      const r = await github(env, `/actions/workflows/${WORKFLOW}/runs?per_page=30`);
+      if (r?.status === 200) {
+        reached = true;
+        runs = r.body?.workflow_runs ?? [];
+      }
+    } catch {}
+  }
+  return {
+    reached,
+    builds: builds.map((x) => {
+      const run = runs.find((w) => String(w.display_title ?? w.name ?? "").trim() === `Build Nerdy ${x.version}`);
+      return { ...x, run: run ? { status: run.status, conclusion: run.conclusion, url: run.html_url, started: run.run_started_at ?? run.created_at, updated: run.updated_at } : null };
+    }),
+  };
+}
+
 /** the key maker's update actions (already checked as signed by the master key) */
 async function updateAdmin(req, env) {
   const by = text(req.by ?? "", 60);
   const version = String(req.version ?? "");
-  const row = req.action === "updates" ? null : await env.DB.prepare("SELECT * FROM releases WHERE version = ?").bind(version).first();
-  if (req.action !== "updates" && !row) return json({ ok: false, error: "not-found" }, 404);
+  const general = req.action === "updates" || req.action === "update-build";
+  const row = general ? null : await env.DB.prepare("SELECT * FROM releases WHERE version = ?").bind(version).first();
+  if (!general && !row) return json({ ok: false, error: "not-found" }, 404);
   switch (req.action) {
     case "updates": {
       const r = await env.DB.prepare("SELECT * FROM releases ORDER BY ord DESC LIMIT 200").all();
       const e = await env.DB.prepare("SELECT * FROM release_events ORDER BY at DESC LIMIT 300").all();
-      return json({ ok: true, releases: r.results.map((x) => ({ ...x, notes: notesOf(x.notes) })), events: e.results });
+      const { builds, reached } = await buildsWithRuns(env);
+      return json({
+        ok: true,
+        releases: r.results.map((x) => ({ ...x, notes: notesOf(x.notes) })),
+        events: e.results,
+        builds,
+        ...(await nextVersions(env)),
+        github: !env.GITHUB_TOKEN || !env.GITHUB_REPO ? "not-set" : builds.length && !reached ? "unreachable" : "ok",
+      });
+    }
+    case "update-build": {
+      const { next, nextBig } = await nextVersions(env);
+      const v = req.bigger ? nextBig : next;
+      const r = await github(env, `/actions/workflows/${WORKFLOW}/dispatches`, { method: "POST", body: JSON.stringify({ ref: "main", inputs: { version: v, by: by || "key maker" } }) });
+      if (!r) return json({ ok: false, error: "no-github" }, 409);
+      if (r.status !== 204) return json({ ok: false, error: "github", status: r.status, message: text(r.body?.message ?? "", 200) }, 502);
+      await env.DB.prepare("INSERT INTO builds (version, ord, by, asked_at) VALUES (?, ?, ?, ?)").bind(v, ordOf(v), by, now()).run();
+      await logRelease(env, v, "build-asked", by);
+      return json({ ok: true, version: v });
     }
     case "update-release": {
       const to = req.to;
@@ -608,6 +682,7 @@ async function admin(body, env) {
     case "update-release":
     case "update-tested":
     case "update-stop":
+    case "update-build":
       return updateAdmin(req, env);
     default:
       return json({ ok: false, error: "bad-request" }, 400);

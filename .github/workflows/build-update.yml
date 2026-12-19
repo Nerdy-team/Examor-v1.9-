@@ -8,6 +8,8 @@
 #   NERDY_BUILD_TOKEN           the text of licences/build-token.txt (the server's BUILD_TOKEN)
 # How it works and how to run it on a team computer: scripts/update/README.md.
 name: Build Nerdy update
+# (the key maker finds each build by this name)
+run-name: Build Nerdy ${{ inputs.version }}
 
 on:
   workflow_dispatch:

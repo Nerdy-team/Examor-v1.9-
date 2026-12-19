@@ -21,15 +21,22 @@ On GitHub (github.com/dhdhsjse/Examor-v1.9- → Settings → Secrets and variabl
 | `TAURI_SIGNING_PRIVATE_KEY` | the whole text of `licences/nerdy-update.key` |
 | `NERDY_BUILD_TOKEN` | the text of `licences/build-token.txt` |
 
-On the server (in `licence-server`): turn R2 on and give it the same upload password (`licence-server/README.md`,
-"Turning on the updates"): `npx wrangler secret put BUILD_TOKEN`, paste the text of `licences/build-token.txt`.
+On the server (in `licence-server`): turn R2 on, give it the same upload password and a GitHub token for the Build
+button (`licence-server/README.md`, "Turning on the updates"): `npx wrangler secret put BUILD_TOKEN` (paste the text of
+`licences/build-token.txt`) and `npx wrangler secret put GITHUB_TOKEN` (a fine-grained token, this repo only, Actions:
+Read and write).
 
 The `licences` folder sits next to the repo, never inside it. Keep a copy of `nerdy-update.key` on a USB stick: every
 copy of Nerdy sold accepts only updates signed with it.
 
 ## Building a version
 
-- **From the key maker** (Updates tab → Build new version): it picks the next number and asks GitHub through the server.
+- **From the key maker** (Updates tab → **Build 1.0.x**): the button shows the next number (tick *Bigger update* for
+  the next `1.x.0`); the server asks GitHub to build `main` with it and keeps the number, so two people never build the
+  same one. The build shows above the list (waiting, building, failed, with a link to GitHub) and becomes a READY
+  line about 20 minutes later. Open a line to write its notes (Arabic, French, English), tick *Required*, release it
+  to the test keys, tick *Tested OK*, release it to everyone, or Stop it. Every step is in its history, with the
+  computer that did it.
 - **By hand on GitHub**: Actions → *Build Nerdy update* → *Run workflow*. Give the next version number (each build a new
   one, like `1.0.1`, then `1.0.2`; a bigger change `1.1.0`) and your name. *Only check that it builds* builds without
   uploading (it also works before the secrets are set).
@@ -53,5 +60,6 @@ becomes the version to go back to.
 
 - `node scripts/licence/test/publish.e2e.mjs`: this script, as GitHub runs it: a real release build at a test version with
   a throwaway key, uploaded to a local server (several minutes; `--upload-only <installer>` reuses one).
-- `node scripts/licence/test/updates.e2e.mjs`: the server's update service.
+- `node scripts/licence/test/updates.e2e.mjs`: the server's update service (with a pretend GitHub for Build).
+- `node scripts/licence/test/keymaker-updates.e2e.mjs`: the key maker's Updates tab, from Build to Stop.
 - `node scripts/licence/test/update-desktop.e2e.mjs`: a real installed test copy updating itself and going back.
