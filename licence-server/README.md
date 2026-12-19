@@ -56,6 +56,8 @@ Online now (deployed 2026-12-18): `https://nerdy-licence.mo3tazx.workers.dev`, d
    `dhdhsjse/Examor-v1.9-`; Permissions: **Actions: Read and write** (nothing else); an expiry date you will remember
    (a new token is put the same way). Then `npx wrangler secret put GITHUB_TOKEN` and paste it. The repo's name is
    `GITHUB_REPO` in `wrangler.toml`. Without the token the key maker says so and only the Build button is off.
+   (The same R2 bucket keeps the co-workers' key maker, `keymaker/bundle.json`, sent by GitHub with the same
+   BUILD_TOKEN: `scripts/licence/README.md`.)
 5. `npm run deploy` (until step 1 is done, a deploy fails on the `[[r2_buckets]]` lines of `wrangler.toml`).
 6. Keep `../licences/nerdy-update.key` safe (a USB stick next to the other keys) and put it into the GitHub build's
    secrets. **Lost, no copy sold can ever be updated again**: they would all need a new installer by hand.
@@ -70,7 +72,11 @@ worker's name (`name` in `wrangler.toml`) is the first part.
 2. Change `address` in `address.json`. A `https://*.workers.dev` address is already allowed by the app window's
    security policy; an address on your own domain must also be added to `connect-src` in `src-tauri/tauri.conf.json`,
    or the app cannot reach it.
-3. Build the app again and give teachers the new copy. Team members pull the repo (their key makers then use it).
+3. Build the app again and give teachers the new copy. Push it to `main`: the co-workers' key makers download the new
+   `address.json` from the old address (keep it answering) and use the new one from then on.
+4. Change the address in `scripts/licence/Setup key maker (co-workers).cmd` too (the line `$Server = …`: the setup has no
+   copy of the repo to read it from; `keymaker-setup.e2e.mjs` checks the two match). Co-workers already set up follow
+   `address.json`, which their key maker downloads.
 
 Copies already sold keep the address they were built with: they cannot check in with the new one. Keep the old address
 answering (same worker, same database) until every teacher has the new copy. A copy that cannot reach any server

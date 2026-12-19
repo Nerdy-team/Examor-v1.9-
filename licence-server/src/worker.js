@@ -45,6 +45,14 @@
 // Admin actions for updates: updates {} -> {releases, events, builds, next, nextBig, github}; update-build {bigger, by}
 //   (asks GitHub to build the next version from main: .github/workflows/build-update.yml); update-release {version,
 //   to: "test" | "all", notes, required, by}; update-tested {version, ok, by}; update-stop {version, by}.
+//
+// The key maker's files, for the co-workers' computers (scripts/licence/teamfiles.mjs; kept in R2 as keymaker/bundle.json):
+// PUT /v1/keymaker  from GitHub each time main changes (.github/workflows/keymaker-files.yml): {files: {path: base64}};
+//   Authorization: Bearer <BUILD_TOKEN>, x-commit, x-built-by. Only the key maker's paths are taken (TEAM_PATH).
+// GET /v1/keymaker?have=<id>  from a co-worker's setup or desktop icon, with the header x-nerdy-team: the fingerprint of
+//   its locked key file. A fingerprint the team's key maker told this server (admin action team-file {file}, sent once
+//   unlocked) gets the files: 204 = already has them (have), else {id, commit, at, by, files: {path: {data, sha256}}};
+//   403 = unknown key file, 404 = none sent yet.
 // (BUILD_TOKEN: a secret, `npx wrangler secret put BUILD_TOKEN`, the same text as the GitHub build's secret.
 //  GITHUB_TOKEN: a secret, a GitHub token that may start the build (Actions: read and write on the repository only);
 //  GITHUB_REPO: "owner/name" in wrangler.toml; GITHUB_API: another GitHub address, for the tests.)
@@ -80,6 +88,12 @@ function fromB64url(s) {
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
+/** standard base64 (with +, / and = padding) -> bytes; throws on anything else */
+function fromB64(s) {
+  if (s.length % 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(s)) throw new Error("not base64");
+  return fromB64url(s);
+}
+
 function toB64url(bytes) {
   let bin = "";
   for (const b of bytes) bin += String.fromCharCode(b);
@@ -282,6 +296,7 @@ async function ensureSchema(env) {
     env.DB.prepare("CREATE TABLE IF NOT EXISTS release_events (at TEXT NOT NULL, version TEXT NOT NULL, what TEXT NOT NULL, by TEXT NOT NULL DEFAULT '')"),
     env.DB.prepare("CREATE INDEX IF NOT EXISTS release_events_by_version ON release_events (version, at)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS builds (version TEXT PRIMARY KEY, ord INTEGER NOT NULL, by TEXT NOT NULL DEFAULT '', asked_at TEXT NOT NULL)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS team_files (hash TEXT PRIMARY KEY, at TEXT NOT NULL, by TEXT NOT NULL DEFAULT '')"),
   ]);
   schemaReady = true;
 }
@@ -547,6 +562,72 @@ async function buildsWithRuns(env) {
   };
 }
 
+// ---- the key maker's files, for the co-workers' computers ----
+const TEAM_BUNDLE = "keymaker/bundle.json";
+/** the paths a key maker download may hold (the same as scripts/licence/teamfiles.mjs) */
+const TEAM_PATH = /^(scripts\/licence\/[A-Za-z0-9][A-Za-z0-9._-]{0,80}|licence-server\/address\.json|src-tauri\/icons\/icon\.ico)$/;
+const sha256Hex = async (bytes) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+
+/** a key file the team's key maker told this server (only a hash of its fingerprint is kept) */
+async function teamMember(request, env) {
+  const fp = request.headers.get("x-nerdy-team") ?? "";
+  if (!/^[0-9a-f]{64}$/.test(fp)) return false;
+  const hash = await sha256Hex(new TextEncoder().encode(fp));
+  return !!(await env.DB.prepare("SELECT 1 FROM team_files WHERE hash = ?").bind(hash).first());
+}
+
+/** GET /v1/keymaker: the key maker's files, to a computer holding the team's key file */
+async function keymakerGet(request, env, url) {
+  if (!(await teamMember(request, env))) return json({ ok: false, error: "not-team" }, 403);
+  const obj = env.UPDATES ? await env.UPDATES.get(TEAM_BUNDLE) : null;
+  if (!obj) return json({ ok: false, error: "none" }, 404);
+  if (url.searchParams.get("have") === obj.customMetadata?.id) return new Response(null, { status: 204, headers: CORS });
+  return new Response(obj.body, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...CORS } });
+}
+
+/** PUT /v1/keymaker: the key maker's files from GitHub (main) */
+async function keymakerUpload(request, env) {
+  const auth = request.headers.get("authorization") ?? "";
+  if (!env.BUILD_TOKEN || !auth.startsWith("Bearer ") || !(await sameSecret(auth.slice(7), env.BUILD_TOKEN))) return json({ ok: false, error: "not-allowed" }, 403);
+  if (!env.UPDATES || Number(request.headers.get("content-length") ?? 0) > 6 * 1048576) return json({ ok: false, error: "bad-request" }, 400);
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return json({ ok: false, error: "bad-request" }, 400);
+  }
+  const entries = body && typeof body.files === "object" && body.files ? Object.entries(body.files) : [];
+  if (!entries.length || entries.length > 60) return json({ ok: false, error: "bad-request" }, 400);
+  const files = {};
+  let total = 0;
+  for (const [path, data] of entries.sort(([a], [b]) => (a < b ? -1 : 1))) {
+    if (!TEAM_PATH.test(path) || typeof data !== "string") return json({ ok: false, error: "bad-request", path }, 400);
+    let bytes;
+    try {
+      bytes = fromB64(data);
+    } catch {
+      return json({ ok: false, error: "bad-request", path }, 400);
+    }
+    total += bytes.length;
+    files[path] = { data, sha256: await sha256Hex(bytes) };
+  }
+  if (total > 4 * 1048576 || !["scripts/licence/keymaker.mjs", "scripts/licence/teamfiles.mjs", "scripts/licence/folder.mjs"].every((p) => files[p])) return json({ ok: false, error: "bad-request" }, 400);
+  const id = (await sha256Hex(new TextEncoder().encode(Object.entries(files).map(([p, f]) => `${p}:${f.sha256}`).join("\n")))).slice(0, 16);
+  const meta = { id, commit: text(request.headers.get("x-commit") ?? "", 40), at: now(), by: text(request.headers.get("x-built-by") ?? "github", 60) };
+  await env.UPDATES.put(TEAM_BUNDLE, JSON.stringify({ ...meta, files }), { httpMetadata: { contentType: "application/json" }, customMetadata: meta });
+  return json({ ok: true, ...meta, files: entries.length, size: total });
+}
+
+/** what the co-workers' key makers are given: {id, commit, at, by} | null */
+async function keymakerInfo(env) {
+  try {
+    const h = env.UPDATES ? await env.UPDATES.head(TEAM_BUNDLE) : null;
+    return h ? { id: h.customMetadata?.id ?? "", commit: h.customMetadata?.commit ?? "", at: h.customMetadata?.at ?? "", by: h.customMetadata?.by ?? "" } : null;
+  } catch {
+    return null;
+  }
+}
+
 /** the key maker's update actions (already checked as signed by the master key) */
 async function updateAdmin(req, env) {
   const by = text(req.by ?? "", 60);
@@ -566,6 +647,7 @@ async function updateAdmin(req, env) {
         builds,
         ...(await nextVersions(env)),
         github: !env.GITHUB_TOKEN || !env.GITHUB_REPO ? "not-set" : builds.length && !reached ? "unreachable" : "ok",
+        keymaker: await keymakerInfo(env),
       });
     }
     case "update-build": {
@@ -678,6 +760,13 @@ async function admin(body, env) {
     }
     case "sales-sync":
       return json(await salesSync(req, env));
+    case "team-file": {
+      // the team's locked key file (its fingerprint): computers holding it may download the key maker's files
+      if (typeof req.file !== "string" || !/^[0-9a-f]{64}$/.test(req.file)) return json({ ok: false, error: "bad-request" }, 400);
+      const hash = await sha256Hex(new TextEncoder().encode(req.file));
+      await env.DB.prepare("INSERT INTO team_files (hash, at, by) VALUES (?, ?, ?) ON CONFLICT(hash) DO NOTHING").bind(hash, now(), text(req.by ?? "", 60)).run();
+      return json({ ok: true });
+    }
     case "updates":
     case "update-release":
     case "update-tested":
@@ -763,6 +852,16 @@ const worker = {
         if (ordOf(version) === null) return json({ ok: false, error: "bad-request" }, 400);
         if (request.method === "PUT") return await buildUpload(request, env, version);
         return await updateFile(request, env, version);
+      } catch (e) {
+        console.error(e);
+        return json({ ok: false, error: "server" }, 500);
+      }
+    }
+    if (url.pathname === "/v1/keymaker" && (request.method === "GET" || request.method === "PUT")) {
+      try {
+        if (!(await allowed(request, env, url.pathname))) return json({ ok: false, error: "busy" }, 429);
+        await ensureSchema(env);
+        return request.method === "PUT" ? await keymakerUpload(request, env) : await keymakerGet(request, env, url);
       } catch (e) {
         console.error(e);
         return json({ ok: false, error: "server" }, 500);

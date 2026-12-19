@@ -6,7 +6,12 @@ Nerdy needs a licence key. Keys are made by the **key maker**, a small window th
 
 Everyone on the team uses the same key maker with the same private key. The list of teachers is shared through the activation server.
 
-**One click (easiest).** Copy `scripts\licence\Setup key maker (co-workers).cmd` and your `licences\nerdy-private-key.locked.json` onto a USB stick. On the co-worker's computer, double-click the setup on the stick. It installs Node.js and Git if they are missing (Windows may ask for permission), downloads the key maker from GitHub (their GitHub account needs access to the repository; only `scripts/licence` and the server's address are downloaded), puts the key file in `%USERPROFILE%\Nerdy key maker\licences` and makes a **Nerdy key maker** icon on the desktop. Then give them the password in person. The icon brings the latest key maker from GitHub each time it opens. After a password change, run the setup again with the new key file on the stick: it replaces the old one.
+**One click (easiest).** Copy `scripts\licence\Setup key maker (co-workers).cmd` and your `licences\nerdy-private-key.locked.json` onto a USB stick. On the co-worker's computer, double-click the setup on the stick. It installs Node.js if it is missing (Windows may ask for permission), puts the key file in `%USERPROFILE%\Nerdy key maker\licences`, downloads the key maker from the activation server and makes a **Nerdy key maker** icon on the desktop. Then give them the password in person. No Git and no GitHub account are needed: the repository can be private.
+
+- The server gives the key maker only to a computer that holds the team's key file (it sends the file's fingerprint, `teamfiles.mjs`). It learns the file when a key maker is unlocked with it, so **open your own key maker once** (with this version or later) before the first setup, and again after a password change.
+- The icon brings the latest key maker from the server each time it opens (offline it opens the one it has). GitHub sends the key maker's files to the server each time they change on `main` (`.github/workflows/keymaker-files.yml`; `npm run keymaker:publish` sends them by hand). The Updates tab says which one the co-workers get.
+- After a password change, run the setup again with the new key file on the stick: it replaces the old one.
+- A computer set up when the key maker came from GitHub switches by itself: its key maker rewrites the icon's launcher the next time it opens. Running the setup again does the same and removes the old GitHub copy.
 
 **By hand:**
 

@@ -24,6 +24,7 @@ const ALL = [
   ["updates", "the server's update service (releases, test keys first, stop, live link)", "node", [join(REPO, "scripts/licence/test/updates.e2e.mjs")]],
   ["keymaker", "the key maker", "node", [join(REPO, "scripts/licence/test/keymaker.e2e.mjs"), ...withShots]],
   ["keymaker-updates", "the key maker's Updates tab (Build through a pretend GitHub, test keys first, everyone, stop)", "node", [join(REPO, "scripts/licence/test/keymaker-updates.e2e.mjs"), ...withShots]],
+  ["keymaker-setup", "the co-workers' key maker from the server (GitHub's upload, the real setup, the desktop icon's update)", "node", [join(REPO, "scripts/licence/test/keymaker-setup.e2e.mjs")]],
   ["team", "two team computers sharing the list", "node", [join(REPO, "scripts/licence/test/team.e2e.mjs"), ...withShots]],
   ["desktop", "the real desktop app, two pretend computers", "node", [join(REPO, "scripts/licence/test/desktop.e2e.mjs"), ...withShots]],
   ["desktop-update", "a real installed test copy updating itself and going back", "node", [join(REPO, "scripts/licence/test/update-desktop.e2e.mjs")]],

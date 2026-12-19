@@ -17,9 +17,10 @@ import { createServer } from "node:http";
 import { hostname } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { LICENCES, SALES, SETTINGS } from "./folder.mjs";
+import { LICENCES, SALES, SETTINGS, serverSettings } from "./folder.mjs";
 import { MAX_NAME } from "./format.mjs";
 import { INFO, MIN_PASSWORD, adminRequest, changePassword, deleteLine, emptyBin, forgetLine, inspectKey, issueKey, keyFileState, mergeShared, readSales, restoreLine, salesToSend, setPassword, setTest, unlockKey, updateInfo } from "./signer.mjs";
+import { fingerprintHere, fixLauncher } from "./teamfiles.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PAGE = resolve(here, "keymaker.html");
@@ -42,22 +43,8 @@ const lock = () => {
   privateKey = null;
 };
 
-/**
- * The activation server's address: the team's one in licence-server/address.json (the app is built with the same file),
- * unless this computer set its own with the Server button (../licences/settings.json; empty = the team's).
- * NERDY_LICENCE_SERVER chooses another one for the tests and the practice setup.
- */
-function settings() {
-  let saved = {};
-  let team = "";
-  try {
-    saved = JSON.parse(readFileSync(SETTINGS, "utf8"));
-  } catch {}
-  try {
-    team = JSON.parse(readFileSync(resolve(here, "../../licence-server/address.json"), "utf8")).address ?? "";
-  } catch {}
-  return { server: process.env.NERDY_LICENCE_SERVER || saved.server || team, own: saved.server || "", team };
-}
+/** the activation server's address (folder.mjs: the team's, or this computer's own) */
+const settings = serverSettings;
 
 function state() {
   if (privateKey && Date.now() - lastUse > IDLE_LOCK) lock();
@@ -97,6 +84,21 @@ async function askServer(body) {
 }
 
 /**
+ * Tells the server this computer's locked key file (its fingerprint, teamfiles.mjs), once per key file and run: the server
+ * then gives the key maker's files to the computers that hold the same file (the co-workers' setup and desktop icon).
+ * Offline it is tried again at the next unlock.
+ */
+let introduced = "";
+async function introduceKeyFile() {
+  try {
+    const file = fingerprintHere();
+    if (!file || file === introduced) return;
+    const out = await askServer({ action: "team-file", file, by: WHO });
+    if (out.ok) introduced = file;
+  } catch {}
+}
+
+/**
  * Shares this computer's new lines with the team (the list on the activation server) and takes the others' lines into
  * keys-issued.csv. One at a time. -> {ok, pending} (pending = lines still to send) | {ok: false, error, pending}
  */
@@ -127,11 +129,13 @@ const api = {
     }
     failures = 0;
     lastUse = Date.now();
+    introduceKeyFile();
     return state();
   },
   setPassword({ password }) {
     privateKey = setPassword(password);
     lastUse = Date.now();
+    introduceKeyFile();
     return state();
   },
   // the old password is asked again even though the window is unlocked (someone at an unlocked window cannot change it)
@@ -147,6 +151,7 @@ const api = {
     }
     failures = 0;
     lastUse = Date.now();
+    introduceKeyFile(); // (a new password is a new key file)
     return state();
   },
   setServer({ server }) {
@@ -258,6 +263,11 @@ const server = createServer(async (req, res) => {
     send(200, "application/json", JSON.stringify(e.locked ? { ...state(), error: "locked" } : { error: e.message }));
   }
 });
+
+// a co-worker's key maker set up when it came from GitHub (git pull): its desktop icon now takes it from the server
+try {
+  if (fixLauncher()) console.log("The desktop icon now brings the key maker from the activation server.");
+} catch {}
 
 server.listen(0, "127.0.0.1", () => {
   const url = `http://127.0.0.1:${server.address().port}/?t=${TOKEN}`;

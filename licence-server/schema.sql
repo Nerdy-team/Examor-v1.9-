@@ -77,3 +77,11 @@ CREATE TABLE IF NOT EXISTS builds (
   by        TEXT NOT NULL DEFAULT '',
   asked_at  TEXT NOT NULL
 );
+-- The team's locked key file(s) (scripts/licence/teamfiles.mjs): a key maker, once unlocked, tells the server the
+-- fingerprint of its file; the computers that send the same fingerprint may download the key maker's files
+-- (GET /v1/keymaker). Only a SHA-256 of the fingerprint is kept.
+CREATE TABLE IF NOT EXISTS team_files (
+  hash  TEXT PRIMARY KEY,
+  at    TEXT NOT NULL,
+  by    TEXT NOT NULL DEFAULT ''
+);

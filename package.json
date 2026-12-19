@@ -17,6 +17,7 @@
     "licence:sandbox": "node scripts/licence/sandbox.mjs",
     "test:licence": "node scripts/licence/test/run.mjs",
     "update:publish": "node scripts/update/publish.mjs",
+    "keymaker:publish": "node scripts/update/publish-keymaker.mjs",
     "check:diorama": "tsx scripts/check-diorama-perf.mts",
     "models:sculta": "node sculta/build.mjs"
   },

@@ -140,6 +140,7 @@
   .builds div.failed { background: #fdf0ee; }
   .builds .grow { flex: 1; }
   .builds a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  .kmfiles { margin: -4px 2px 12px; font-size: 12px; color: var(--muted); }
   .badge.ready { background: var(--soft); color: var(--ink); }
   .badge.testing { background: #fff1db; color: var(--warn); }
   .badge.stopped { background: #fde8e6; color: var(--bad); }
@@ -303,6 +304,7 @@
         <button class="btn primary" id="updBuildBtn" disabled>Build</button>
       </div>
       <div class="builds" id="updBuilds"></div>
+      <p class="kmfiles" id="updKeymaker" hidden></p>
       <table>
         <thead><tr><th>Version</th><th>Out to</th><th>Built</th></tr></thead>
         <tbody id="updRows"></tbody>
@@ -991,6 +993,11 @@ function drawUpdates() {
   const next = upd ? (big ? upd.nextBig : upd.next) : "";
   $("updBuildBtn").textContent = next ? "Build " + next : "Build";
   $("updBuildBtn").disabled = !upd || upd.github === "not-set";
+
+  // the key maker the co-workers' computers are given (GitHub sends it from main)
+  const km = upd && upd.keymaker;
+  $("updKeymaker").hidden = !upd;
+  $("updKeymaker").textContent = km ? `Co-workers' key maker: from main ${km.commit ? km.commit.slice(0, 7) + " · " : ""}${stamp(km.at)}` : "Co-workers' key maker: not on the server yet (GitHub sends it when main changes)";
 
   // the builds on their way
   const box = $("updBuilds");

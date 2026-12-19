@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,6 +15,23 @@ export const SALES = resolve(LICENCES, "keys-issued.csv");
 export const SERVER_KEY = resolve(LICENCES, "nerdy-server-key.txt");
 /** the key maker's settings (the activation server's address) */
 export const SETTINGS = resolve(LICENCES, "settings.json");
+
+/**
+ * The activation server's address: the team's one in licence-server/address.json (the app is built with the same file),
+ * unless this computer set its own with the key maker's Server button (settings.json; empty = the team's).
+ * NERDY_LICENCE_SERVER chooses another one for the tests and the practice setup. -> {server, own, team}
+ */
+export function serverSettings() {
+  let saved = {};
+  let team = "";
+  try {
+    saved = JSON.parse(readFileSync(SETTINGS, "utf8"));
+  } catch {}
+  try {
+    team = JSON.parse(readFileSync(resolve(repo, "licence-server/address.json"), "utf8")).address ?? "";
+  } catch {}
+  return { server: process.env.NERDY_LICENCE_SERVER || saved.server || team, own: saved.server || "", team };
+}
 
 /** refuses a licences folder inside this repo (the private key must never be committed) */
 export function checkOutsideRepo() {

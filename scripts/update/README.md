@@ -19,7 +19,7 @@ On GitHub (github.com/dhdhsjse/Examor-v1.9- → Settings → Secrets and variabl
 | Name | Value |
 |---|---|
 | `TAURI_SIGNING_PRIVATE_KEY` | the whole text of `licences/nerdy-update.key` |
-| `NERDY_BUILD_TOKEN` | the text of `licences/build-token.txt` |
+| `NERDY_BUILD_TOKEN` | the text of `licences/build-token.txt` (also sends the co-workers' key maker) |
 
 On the server (in `licence-server`): turn R2 on, give it the same upload password and a GitHub token for the Build
 button (`licence-server/README.md`, "Turning on the updates"): `npx wrangler secret put BUILD_TOKEN` (paste the text of
@@ -56,10 +56,19 @@ The folder `../launch-installer` then holds `Nerdy_1.0.0_x64-setup.exe` (the one
 Release 1.0.0 to the test keys, tick Tested OK, then release it to everyone: copies already on 1.0.0 see nothing, and it
 becomes the version to go back to.
 
+## The co-workers' key maker
+
+`.github/workflows/keymaker-files.yml` sends the key maker's files (the list is `TEAM_FILES` in
+`scripts/licence/teamfiles.mjs`) to the server each time they change on `main`, with the same `NERDY_BUILD_TOKEN`; the
+co-workers' desktop icons take them from there. By hand: `npm run keymaker:publish`. Before the secret is set the run
+only warns. How the setup works: `scripts/licence/README.md`.
+
 ## Tests
 
 - `node scripts/licence/test/publish.e2e.mjs`: this script, as GitHub runs it: a real release build at a test version with
   a throwaway key, uploaded to a local server (several minutes; `--upload-only <installer>` reuses one).
 - `node scripts/licence/test/updates.e2e.mjs`: the server's update service (with a pretend GitHub for Build).
 - `node scripts/licence/test/keymaker-updates.e2e.mjs`: the key maker's Updates tab, from Build to Stop.
+- `node scripts/licence/test/keymaker-setup.e2e.mjs`: the co-workers' key maker: GitHub's upload, the real setup in a
+  throwaway home, the desktop icon's update.
 - `node scripts/licence/test/update-desktop.e2e.mjs`: a real installed test copy updating itself and going back.

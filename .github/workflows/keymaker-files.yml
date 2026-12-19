@@ -1,0 +1,37 @@
+# Sends the key maker's files to the activation server each time they change on main: the co-workers' key makers take
+# them from there (the repository is private; scripts/licence/teamfiles.mjs). Nothing is built.
+# Needs the repository secret NERDY_BUILD_TOKEN (the same one as the app's build); without it the run only warns.
+name: Send the key maker's files
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/licence/**"
+      - "licence-server/address.json"
+      - "src-tauri/icons/icon.ico"
+      - "scripts/update/publish-keymaker.mjs"
+      - "scripts/update/publish.mjs"
+  workflow_dispatch:
+
+concurrency: keymaker-files
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Send them to the activation server
+        env:
+          NERDY_BUILD_TOKEN: ${{ secrets.NERDY_BUILD_TOKEN }}
+          BY: ${{ github.actor }}
+        run: node scripts/update/publish-keymaker.mjs --by "github ($BY)" --commit "$(git rev-parse HEAD)"
