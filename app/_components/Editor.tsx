@@ -59,6 +59,7 @@ import { UiProvider, translate } from "@/app/_lib/uiLang";
 import { useBlockClipboard } from "@/app/_lib/useBlockClipboard";
 import { useExam, type DropPoint } from "@/app/_lib/useExam";
 import { canEdit } from "@/app/_licence/licence";
+import { registerBeforeUpdate } from "@/app/_update/update";
 import { addVersion, type Version } from "@/app/_lib/versions";
 import { adoptFile, adoptVersion, loadExam } from "@/app/_lib/myExams";
 import { appLayout } from "@/app/_features/app";
@@ -1052,6 +1053,8 @@ export default function Editor({ start }: { start: Start }) {
     saveStatus.current = exam.save.status;
     trRef.current = tr;
   });
+  // an update replaces Nerdy without closing the window first: the exam is written before it (app/_update/update.ts)
+  useEffect(() => registerBeforeUpdate(() => flushRef.current()), []);
   useEffect(() => {
     if (isTauri()) {
       let unlisten: (() => void) | undefined;

@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.1.0"
+version = "1.0.0"
 description = "A Tauri App"
 authors = ["you"]
 license = ""
@@ -28,6 +28,7 @@ tauri-plugin-fs = "2"
 ed25519-dalek = "2"
 sha2 = "0.10"
 base64 = "0.22"
+tauri-plugin-updater = "2"
 
 # the PDF of the exam written by WebView2 itself (src/lib.rs: export_pdf)
 [target.'cfg(windows)'.dependencies]

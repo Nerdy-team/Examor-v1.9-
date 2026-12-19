@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Nerdy",
   "mainBinaryName": "Nerdy",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "identifier": "com.examor.app",
   "build": {
     "frontendDist": "../out",
@@ -44,6 +44,15 @@
       },
       "devCsp": "default-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' data: blob: ipc: http://ipc.localhost http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*; connect-src * ws: wss: data: blob: ipc:; img-src * data: blob:; object-src 'none'",
       "dangerousDisableAssetCspModification": ["style-src"]
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEFDNERENTBEOTRGNTg1QkEKUldTNmhmV1VEZFZOckFQYy84Wi9aKzFrbk9SODMyNzJaMUpuQjdUa0MrMmpWNk5iZDlnY3ZsOWkK",
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
     }
   },
   "bundle": {

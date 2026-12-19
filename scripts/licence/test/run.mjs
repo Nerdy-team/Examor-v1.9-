@@ -1,6 +1,7 @@
 // Runs the licence tests one after the other and sums them up. Throwaway keys only: the real keys and server are never used.
 //   npm run test:licence                     the app's licence code (vitest + cargo), the server, the key maker, the team
-//   npm run test:licence -- --desktop        + the real desktop app (Windows, builds it: several minutes the first time)
+//   npm run test:licence -- --desktop        + the real desktop app, and a real installed copy updating itself (Windows,
+//                                            builds them: several minutes)
 //   npm run test:licence -- --only team,server
 //   npm run test:licence -- --shots <folder> screenshots of the key maker, the team and the app
 import { spawnSync } from "node:child_process";
@@ -16,15 +17,17 @@ const withShots = shots ? ["--shots", shots] : [];
 const npx = process.platform === "win32" ? "npx.cmd" : "npx";
 
 const ALL = [
-  ["app", "the app's licence code (vitest app/_licence)", npx, ["vitest", "run", "app/_licence"], { shell: process.platform === "win32" }],
+  ["app", "the app's licence code (vitest app/_licence)", npx, ["vitest", "run", "app/_licence", "app/_update"], { shell: process.platform === "win32" }],
   ["rust", "the desktop side's licence check (cargo test licence)", "cargo", ["test", "--manifest-path", join(REPO, "src-tauri/Cargo.toml"), "--lib", "licence"]],
   ["server", "the activation server", "node", [join(REPO, "scripts/licence/test/server.e2e.mjs")]],
+  ["updates", "the server's update service (releases, test keys first, stop, live link)", "node", [join(REPO, "scripts/licence/test/updates.e2e.mjs")]],
   ["keymaker", "the key maker", "node", [join(REPO, "scripts/licence/test/keymaker.e2e.mjs"), ...withShots]],
   ["team", "two team computers sharing the list", "node", [join(REPO, "scripts/licence/test/team.e2e.mjs"), ...withShots]],
   ["desktop", "the real desktop app, two pretend computers", "node", [join(REPO, "scripts/licence/test/desktop.e2e.mjs"), ...withShots]],
+  ["desktop-update", "a real installed test copy updating itself and going back", "node", [join(REPO, "scripts/licence/test/update-desktop.e2e.mjs")]],
 ];
 const only = opt("--only")?.split(",");
-const chosen = ALL.filter(([name]) => (only ? only.includes(name) : name !== "desktop" || args.includes("--desktop")));
+const chosen = ALL.filter(([name]) => (only ? only.includes(name) : !name.startsWith("desktop") || args.includes("--desktop")));
 if (!chosen.length) {
   console.log("Nothing to run. Names: " + ALL.map(([n]) => n).join(", "));
   process.exit(1);

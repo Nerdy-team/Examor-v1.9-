@@ -30,7 +30,21 @@
 //            (keys.deleted), until a line is restored; "forever" keeps it refused.
 // GET /v1/live?id=<key id>  (WebSocket) from the app while it is open: a doorbell. The server sends "check" when that key
 //   is blocked, deleted or freed; the app then makes its usual signed check (so the link itself proves nothing and needs no
-//   secret). "ping" is answered "pong" without waking the object.
+//   secret). It sends "update" when a version is released or stopped: the app then asks /v1/update. "ping" is answered
+//   "pong" without waking the object.
+//
+// Updates (the installers built by GitHub, kept in the R2 bucket UPDATES; the team releases them from the key maker):
+// GET /v1/update?version=<the app's version>   from the app's updater (src-tauri/src/update.rs), with the headers
+//   x-nerdy-key (its licence key) and x-nerdy-machine (this computer's code). Only an active licence (or one in its grace
+//   days) on its own computer gets an answer: 204 = nothing to install, 403 = not licensed, else the Tauri updater's
+//   JSON {version, url, signature, notes, pub_date} + {required, kind: "up" | "back", texts: {ar, fr, en}}.
+//   The test keys (their line in the shared list is marked test) see the versions released to the test keys as well.
+// GET /v1/update/file/<version>  the installer, to the same licensed copies (same headers).
+// PUT /v1/build/<version>  from the GitHub build: the installer as the body; Authorization: Bearer <BUILD_TOKEN>,
+//   x-update-signature (the .sig text), x-commit. Kept as "ready": nobody gets it until a team member releases it.
+// Admin actions for updates: updates {} -> {releases, events}; update-release {version, to: "test" | "all", notes,
+//   required, by}; update-tested {version, ok, by}; update-stop {version, by}.
+// (BUILD_TOKEN: a secret, `npx wrangler secret put BUILD_TOKEN`, the same text as the GitHub build's secret.)
 
 const EPOCH_DAY = 20454; // 2026-01-01
 const GRACE_DAYS = 14;
@@ -215,13 +229,26 @@ async function activate(body, env) {
   return json({ ok: true, proof: await makeProof(k.id, machine, t, proof), checked: t });
 }
 
+/** the one Live object that holds every open app's link (each tagged with its key id) */
+const liveHub = (env) => env.LIVE.get(env.LIVE.idFromName("all"));
+
 /** rings the open apps that hold this key: they check at once (a failure only leaves them to their next check) */
 async function ring(env, id) {
   if (!env.LIVE) return;
   try {
-    await env.LIVE.get(env.LIVE.idFromName(id)).fetch("https://live/ring", { method: "POST" });
+    await liveHub(env).fetch("https://live/ring?id=" + id, { method: "POST" });
   } catch (e) {
     console.error("ring", e);
+  }
+}
+
+/** tells the open apps to ask for an update: those of these key ids, or every one (ids null) */
+async function ringUpdate(env, ids = null) {
+  if (!env.LIVE) return;
+  try {
+    await liveHub(env).fetch("https://live/update", { method: "POST", body: JSON.stringify({ ids }) });
+  } catch (e) {
+    console.error("ring update", e);
   }
 }
 
@@ -242,6 +269,16 @@ async function ensureSchema(env) {
       }
     }
   }
+  // tables added after the first version (the same as in schema.sql)
+  await env.DB.batch([
+    env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS releases (version TEXT PRIMARY KEY, ord INTEGER NOT NULL, file TEXT NOT NULL, signature TEXT NOT NULL,
+       size INTEGER NOT NULL, sha256 TEXT NOT NULL, commit_sha TEXT NOT NULL DEFAULT '', built_at TEXT NOT NULL, stage TEXT NOT NULL DEFAULT 'ready',
+       tested INTEGER NOT NULL DEFAULT 0, required INTEGER NOT NULL DEFAULT 0, notes TEXT NOT NULL DEFAULT '{}')`,
+    ),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS release_events (at TEXT NOT NULL, version TEXT NOT NULL, what TEXT NOT NULL, by TEXT NOT NULL DEFAULT '')"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS release_events_by_version ON release_events (version, at)"),
+  ]);
   schemaReady = true;
 }
 
@@ -314,6 +351,199 @@ async function deletedKey(env, id) {
   if (deleted) await ring(env, id);
 }
 
+// ---- Updates ----
+
+const VERSION_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+/** "1.2.3" -> 1002003 (each part below 1000); null when it is not a version */
+function ordOf(v) {
+  const m = VERSION_RE.exec(String(v ?? ""));
+  return m ? Number(m[1]) * 1e6 + Number(m[2]) * 1e3 + Number(m[3]) : null;
+}
+
+const logRelease = (env, version, what, by = "") => env.DB.prepare("INSERT INTO release_events (at, version, what, by) VALUES (?, ?, ?, ?)").bind(now(), version, what, text(by, 60)).run();
+
+/** is this key a test key (one of its lines in the team's list, not deleted, is marked test) */
+async function isTestKey(env, id) {
+  const r = await env.DB.prepare("SELECT 1 AS yes FROM sales WHERE id = ? AND deleted = '' AND json_extract(info, '$.test') = '1' LIMIT 1").bind(id).first();
+  return !!r;
+}
+
+/**
+ * The copy asking (headers x-nerdy-key, x-nerdy-machine): its key must be the seller's, not ended past its grace days,
+ * not blocked or deleted, and activated on this very computer. -> {id, test} | null
+ */
+async function licensedCopy(request, env) {
+  const machine = decodeMachine(request.headers.get("x-nerdy-machine"));
+  const keyText = request.headers.get("x-nerdy-key");
+  if (!machine || !keyText) return null;
+  const { master } = await keys(env);
+  const k = await readKey(keyText, master);
+  if (k.error || today() > k.expires + GRACE_DAYS) return null;
+  const row = await env.DB.prepare("SELECT machine, blocked, deleted FROM keys WHERE id = ?").bind(k.id).first();
+  if (!row || row.blocked || row.deleted || row.machine !== encodeMachine(machine)) return null;
+  return { id: k.id, test: await isTestKey(env, k.id) };
+}
+
+/** the stages a copy sees: everyone's, and the test keys' too for a test key */
+const stagesFor = (copy) => (copy.test ? ["test", "all"] : ["all"]);
+
+/**
+ * What this copy, at version `current`, should install: the newest version out for it. A copy on a stopped version is
+ * sent the newest version still out (older or newer), as a required one. Otherwise only a newer version, required when
+ * it or any version it skips is required. -> {release, required, kind} | null
+ */
+async function updateFor(env, copy, current) {
+  const cur = ordOf(current);
+  if (cur === null) return null;
+  const stages = stagesFor(copy);
+  const marks = stages.map(() => "?").join(",");
+  const target = await env.DB.prepare(`SELECT * FROM releases WHERE stage IN (${marks}) ORDER BY ord DESC LIMIT 1`).bind(...stages).first();
+  const here = await env.DB.prepare("SELECT stage FROM releases WHERE version = ?").bind(current).first();
+  if (here?.stage === "stopped") {
+    if (!target || target.ord === cur) return null;
+    return { release: target, required: true, kind: target.ord < cur ? "back" : "up" };
+  }
+  if (!target || target.ord <= cur) return null;
+  const req = await env.DB.prepare(`SELECT 1 AS yes FROM releases WHERE stage IN (${marks}) AND ord > ? AND ord <= ? AND required = 1 LIMIT 1`).bind(...stages, cur, target.ord).first();
+  return { release: target, required: !!req, kind: "up" };
+}
+
+function notesOf(s) {
+  try {
+    const n = JSON.parse(s || "{}");
+    return { ar: text(n.ar ?? "", 2000), fr: text(n.fr ?? "", 2000), en: text(n.en ?? "", 2000) };
+  } catch {
+    return { ar: "", fr: "", en: "" };
+  }
+}
+/** notes from the key maker: the three languages, each kept short; line breaks kept */
+function cleanNotes(n) {
+  const one = (v) => String(v ?? "").replace(/\r\n?/g, "\n").replace(/[\t\v\f]/g, " ").trim().slice(0, 2000);
+  return { ar: one(n?.ar), fr: one(n?.fr), en: one(n?.en) };
+}
+
+/** GET /v1/update?version=: the Tauri updater's answer for this copy */
+async function updateCheck(request, env, url) {
+  const copy = await licensedCopy(request, env);
+  if (!copy) return json({ ok: false, error: "not-licensed" }, 403);
+  const u = await updateFor(env, copy, url.searchParams.get("version"));
+  if (!u) return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });
+  const texts = notesOf(u.release.notes);
+  return json({
+    version: u.release.version,
+    url: `${url.origin}/v1/update/file/${u.release.version}`,
+    signature: u.release.signature,
+    notes: texts.en || texts.fr || texts.ar,
+    pub_date: u.release.built_at,
+    required: u.required,
+    kind: u.kind,
+    texts,
+  });
+}
+
+/** GET /v1/update/file/<version>: the installer of a version out for this copy */
+async function updateFile(request, env, version) {
+  const copy = await licensedCopy(request, env);
+  if (!copy) return json({ ok: false, error: "not-licensed" }, 403);
+  const stages = stagesFor(copy);
+  const r = await env.DB.prepare(`SELECT file, size FROM releases WHERE version = ? AND stage IN (${stages.map(() => "?").join(",")})`).bind(version, ...stages).first();
+  if (!r || !env.UPDATES) return json({ ok: false, error: "not-found" }, 404);
+  const obj = await env.UPDATES.get(r.file);
+  if (!obj) return json({ ok: false, error: "not-found" }, 404);
+  return new Response(obj.body, {
+    headers: { "content-type": "application/octet-stream", "content-length": String(obj.size), "cache-control": "no-store", "content-disposition": `attachment; filename="Nerdy_${version}_x64-setup.exe"` },
+  });
+}
+
+/** the same text, compared without telling by its timing where it first differs */
+async function sameSecret(a, b) {
+  const enc = new TextEncoder();
+  const [x, y] = await Promise.all([crypto.subtle.digest("SHA-256", enc.encode(String(a))), crypto.subtle.digest("SHA-256", enc.encode(String(b)))]);
+  const p = new Uint8Array(x);
+  const q = new Uint8Array(y);
+  let diff = 0;
+  for (let i = 0; i < p.length; i++) diff |= p[i] ^ q[i];
+  return diff === 0;
+}
+
+/** PUT /v1/build/<version>: a version built by GitHub, kept as "ready" */
+async function buildUpload(request, env, version) {
+  const auth = request.headers.get("authorization") ?? "";
+  if (!env.BUILD_TOKEN || !auth.startsWith("Bearer ") || !(await sameSecret(auth.slice(7), env.BUILD_TOKEN))) return json({ ok: false, error: "not-allowed" }, 403);
+  const ord = ordOf(version);
+  const signature = (request.headers.get("x-update-signature") ?? "").trim();
+  if (ord === null || !/^[A-Za-z0-9+/=]{40,2000}$/.test(signature) || !env.UPDATES) return json({ ok: false, error: "bad-request" }, 400);
+  const was = await env.DB.prepare("SELECT stage FROM releases WHERE version = ?").bind(version).first();
+  if (was && was.stage !== "ready") return json({ ok: false, error: "released" }, 409); // (a version out is never replaced)
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  if (bytes.length < 1024) return json({ ok: false, error: "bad-request" }, 400);
+  const sha256 = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)));
+  const file = `nerdy/${version}/Nerdy_${version}_x64-setup.exe`;
+  await env.UPDATES.put(file, bytes, { httpMetadata: { contentType: "application/octet-stream" } });
+  const commit = text(request.headers.get("x-commit") ?? "", 40);
+  await env.DB.prepare(
+    `INSERT INTO releases (version, ord, file, signature, size, sha256, commit_sha, built_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+     ON CONFLICT(version) DO UPDATE SET file = excluded.file, signature = excluded.signature, size = excluded.size, sha256 = excluded.sha256,
+       commit_sha = excluded.commit_sha, built_at = excluded.built_at`,
+  )
+    .bind(version, ord, file, signature, bytes.length, sha256, commit, now())
+    .run();
+  await logRelease(env, version, "built", text(request.headers.get("x-built-by") ?? "github", 60));
+  return json({ ok: true, version, size: bytes.length, sha256 });
+}
+
+/** the key maker's update actions (already checked as signed by the master key) */
+async function updateAdmin(req, env) {
+  const by = text(req.by ?? "", 60);
+  const version = String(req.version ?? "");
+  const row = req.action === "updates" ? null : await env.DB.prepare("SELECT * FROM releases WHERE version = ?").bind(version).first();
+  if (req.action !== "updates" && !row) return json({ ok: false, error: "not-found" }, 404);
+  switch (req.action) {
+    case "updates": {
+      const r = await env.DB.prepare("SELECT * FROM releases ORDER BY ord DESC LIMIT 200").all();
+      const e = await env.DB.prepare("SELECT * FROM release_events ORDER BY at DESC LIMIT 300").all();
+      return json({ ok: true, releases: r.results.map((x) => ({ ...x, notes: notesOf(x.notes) })), events: e.results });
+    }
+    case "update-release": {
+      const to = req.to;
+      if (to !== "test" && to !== "all") return json({ ok: false, error: "bad-request" }, 400);
+      // everyone only after the test keys had it and someone ticked "Tested OK"
+      // (a version already out to everyone: only its notes and required change)
+      if (to === "all" && row.stage !== "all" && !(row.stage === "test" && row.tested)) return json({ ok: false, error: "not-tested" }, 409);
+      if (to === "test" && !["ready", "test", "stopped"].includes(row.stage)) return json({ ok: false, error: "already-out" }, 409);
+      const notes = req.notes === undefined ? notesOf(row.notes) : cleanNotes(req.notes);
+      const required = req.required === undefined ? row.required : req.required ? 1 : 0;
+      // (back to the test keys after a stop: it has to be tested again)
+      const tested = to === "test" && row.stage !== "test" ? 0 : row.tested;
+      await env.DB.prepare("UPDATE releases SET stage = ?, notes = ?, required = ?, tested = ? WHERE version = ?").bind(to, JSON.stringify(notes), required, tested, version).run();
+      await logRelease(env, version, row.stage === to ? "notes" : to, by);
+      if (to === "all") await ringUpdate(env);
+      else {
+        const ids = await env.DB.prepare("SELECT DISTINCT id FROM sales WHERE deleted = '' AND json_extract(info, '$.test') = '1'").all();
+        await ringUpdate(env, ids.results.map((x) => x.id));
+      }
+      return json({ ok: true });
+    }
+    case "update-tested": {
+      if (row.stage !== "test") return json({ ok: false, error: "not-on-test" }, 409);
+      await env.DB.prepare("UPDATE releases SET tested = ? WHERE version = ?").bind(req.ok ? 1 : 0, version).run();
+      await logRelease(env, version, req.ok ? "tested" : "untested", by);
+      return json({ ok: true });
+    }
+    case "update-stop": {
+      if (row.stage !== "test" && row.stage !== "all") return json({ ok: false, error: "not-out" }, 409);
+      await env.DB.prepare("UPDATE releases SET stage = 'stopped', tested = 0 WHERE version = ?").bind(version).run();
+      await logRelease(env, version, "stopped", by);
+      await ringUpdate(env);
+      // what the copies that installed it are sent instead (none: they stay on it until a version is released)
+      const back = await env.DB.prepare("SELECT version FROM releases WHERE stage = 'all' ORDER BY ord DESC LIMIT 1").first();
+      return json({ ok: true, fallback: back?.version ?? null });
+    }
+    default:
+      return json({ ok: false, error: "bad-request" }, 400);
+  }
+}
+
 async function admin(body, env) {
   if (typeof body?.req !== "string" || typeof body?.sig !== "string") return json({ ok: false, error: "bad-request" }, 400);
   const { master } = await keys(env);
@@ -374,34 +604,52 @@ async function admin(body, env) {
     }
     case "sales-sync":
       return json(await salesSync(req, env));
+    case "updates":
+    case "update-release":
+    case "update-tested":
+    case "update-stop":
+      return updateAdmin(req, env);
     default:
       return json({ ok: false, error: "bad-request" }, 400);
   }
 }
 
 /**
- * The live links of one key (one object per key id, named by the id): the apps open a WebSocket here and are sent
- * "check" when the key is rung. Hibernating sockets: an idle link costs nothing, and "ping" gets "pong" without waking it.
+ * Every open app's live link, in ONE object (named "all"), each link tagged with its key id: a key is rung alone ("check":
+ * blocked, deleted, freed), and a release rings everyone, or the test keys ("update"). Hibernating sockets: an idle link
+ * costs nothing, and "ping" gets "pong" without waking it.
+ * (Before 2026-12-19 there was one object per key; a deploy closes the old links and the apps reconnect here.)
  */
 export class Live {
   constructor(ctx) {
     this.ctx = ctx;
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
+  send(sockets, message) {
+    for (const ws of sockets) {
+      try {
+        ws.send(message);
+      } catch {}
+    }
+  }
   async fetch(request) {
-    if (new URL(request.url).pathname === "/ring") {
-      for (const ws of this.ctx.getWebSockets()) {
-        try {
-          ws.send("check");
-        } catch {}
-      }
+    const url = new URL(request.url);
+    if (url.pathname === "/ring") {
+      this.send(this.ctx.getWebSockets(url.searchParams.get("id") ?? "-"), "check");
+      return new Response("rung");
+    }
+    if (url.pathname === "/update") {
+      const { ids } = await request.json();
+      if (Array.isArray(ids)) for (const id of new Set(ids)) this.send(this.ctx.getWebSockets(String(id)), "update");
+      else this.send(this.ctx.getWebSockets(), "update");
       return new Response("rung");
     }
     if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") return new Response("expected a websocket", { status: 426 });
+    const id = url.searchParams.get("id") ?? "";
     // one key is one computer: a few links at most (a restart, a second window); more is someone else's noise
-    if (this.ctx.getWebSockets().length >= 8) return new Response("busy", { status: 429 });
+    if (this.ctx.getWebSockets(id).length >= 8) return new Response("busy", { status: 429 });
     const pair = new WebSocketPair();
-    this.ctx.acceptWebSocket(pair[1]);
+    this.ctx.acceptWebSocket(pair[1], [id]);
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
   webSocketMessage() {}
@@ -429,7 +677,21 @@ const worker = {
       const id = url.searchParams.get("id") ?? "";
       if (!/^[0-9a-f]{16}$/.test(id) || !env.LIVE) return json({ ok: false, error: "bad-request" }, 400);
       if (!(await allowed(request, env, url.pathname))) return json({ ok: false, error: "busy" }, 429);
-      return env.LIVE.get(env.LIVE.idFromName(id)).fetch(request);
+      return liveHub(env).fetch(request);
+    }
+    if ((request.method === "GET" && (url.pathname === "/v1/update" || url.pathname.startsWith("/v1/update/file/"))) || (request.method === "PUT" && url.pathname.startsWith("/v1/build/"))) {
+      try {
+        if (!(await allowed(request, env, url.pathname.startsWith("/v1/update") ? "/v1/update" : "/v1/build"))) return json({ ok: false, error: "busy" }, 429);
+        await ensureSchema(env);
+        if (url.pathname === "/v1/update") return await updateCheck(request, env, url);
+        const version = decodeURIComponent(url.pathname.split("/").pop());
+        if (ordOf(version) === null) return json({ ok: false, error: "bad-request" }, 400);
+        if (request.method === "PUT") return await buildUpload(request, env, version);
+        return await updateFile(request, env, version);
+      } catch (e) {
+        console.error(e);
+        return json({ ok: false, error: "server" }, 500);
+      }
     }
     if (request.method !== "POST") return json({ ok: false, error: "not-found" }, 404);
     let body;

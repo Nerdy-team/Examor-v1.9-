@@ -493,6 +493,12 @@ fn current(dir: &PathBuf) -> Status {
     s
 }
 
+/// The key kept on this computer and this computer's code (what the updater sends, update.rs); None without a key.
+pub fn kept_key(app: &tauri::AppHandle) -> Result<Option<(String, String)>, String> {
+    let dir = folder(app)?;
+    Ok(read(&dir, "licence.key").map(|k| (k.trim().to_string(), machine_code(&this_machine()))))
+}
+
 #[tauri::command]
 pub fn licence_status(app: tauri::AppHandle) -> Result<Status, String> {
     Ok(current(&folder(&app)?))

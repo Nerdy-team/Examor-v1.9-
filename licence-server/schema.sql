@@ -44,3 +44,28 @@ CREATE TABLE IF NOT EXISTS sales (
   deleted    TEXT NOT NULL DEFAULT ''       -- '' = in the list; the time it went to the bin; 'forever' = gone (nothing kept)
 );
 -- (a database made before `deleted` existed gets both columns from the server itself: worker.js ensureSchema)
+
+-- Nerdy updates (worker.js "Updates"). One line per version built by GitHub (uploaded to the R2 bucket UPDATES); the
+-- team's key makers release it: first to the test keys, then (once ticked "Tested OK") to everyone. Stopped = taken back:
+-- the copies that installed it are offered the newest version still out, as a required update.
+CREATE TABLE IF NOT EXISTS releases (
+  version    TEXT PRIMARY KEY,              -- "1.0.3"
+  ord        INTEGER NOT NULL,              -- major * 1000000 + minor * 1000 + patch: the order of the versions
+  file       TEXT NOT NULL,                 -- its installer in the R2 bucket
+  signature  TEXT NOT NULL,                 -- the installer's update signature (.sig, made with the update key)
+  size       INTEGER NOT NULL,
+  sha256     TEXT NOT NULL,
+  commit_sha TEXT NOT NULL DEFAULT '',      -- the code it was built from
+  built_at   TEXT NOT NULL,
+  stage      TEXT NOT NULL DEFAULT 'ready', -- ready (not out) | test (test keys) | all (everyone) | stopped
+  tested     INTEGER NOT NULL DEFAULT 0,    -- someone ticked "Tested OK" (needed for "everyone")
+  required   INTEGER NOT NULL DEFAULT 0,    -- the teachers cannot put it off: editing waits until it is installed
+  notes      TEXT NOT NULL DEFAULT '{}'     -- JSON {ar, fr, en}: what is new, shown in the app's language
+);
+CREATE TABLE IF NOT EXISTS release_events (
+  at       TEXT NOT NULL,
+  version  TEXT NOT NULL,
+  what     TEXT NOT NULL,                   -- built, test, tested, untested, all, stopped, notes
+  by       TEXT NOT NULL DEFAULT ''         -- the team member's computer (key maker) or "github"
+);
+CREATE INDEX IF NOT EXISTS release_events_by_version ON release_events (version, at);

@@ -8,9 +8,15 @@ A Cloudflare Worker with a D1 database (free plan: 100,000 requests a day). It:
 - keeps the team's shared list of teachers (table `sales`): every team member's key maker sends the lines it made
   (also those made offline) and gets everyone's lines back (`scripts/licence/README.md`). Lines deleted to the key
   maker's Bin are kept with the time they were deleted; a key whose every line is deleted is refused like a blocked one;
-- keeps a live link with each open copy of Nerdy (a Durable Object `Live`, one per key, free plan): when a key is blocked,
-  deleted or freed, its open app is told at once and checks, so it loses the licence within seconds. An app that is
-  closed or offline loses it at its next check online.
+- keeps a live link with each open copy of Nerdy (a Durable Object `Live`: one object holds every link, each tagged with
+  its key, free plan): when a key is blocked, deleted or freed, its open app is told at once and checks, so it loses the
+  licence within seconds. An app that is closed or offline loses it at its next check online;
+- hands out Nerdy's **updates** (2026-12-19): the GitHub build uploads each new version (kept as "ready" in the R2 bucket
+  `nerdy-updates`); a team member releases it from the key maker, first to the test keys, then (once ticked "Tested OK")
+  to everyone, or stops it. Only an active licence on its own computer may ask and download (`GET /v1/update`); the
+  live link tells the open apps at once. A copy on a stopped version is sent back to the newest version still out.
+  The installers are signed with the team's update key (`../licences/nerdy-update.key`, made 2026-12-19; its public
+  half is `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`): the app installs nothing else.
 
 Keys are still made offline by the key maker. The server only checks them with the seller's **public** key. Formats:
 `scripts/licence/format.mjs`. Code: `src/worker.js`. Tables: `schema.sql`.
@@ -38,6 +44,17 @@ In a terminal, in this folder (`licence-server`):
 Online now (deployed 2026-12-18): `https://nerdy-licence.mo3tazx.workers.dev`, database `nerdy-licence`
 (id in `wrangler.toml`, region WEUR).
 
+## Turning on the updates (once)
+
+1. Cloudflare dashboard → **R2** → turn it on (it asks for a payment card once; nothing is charged at our size: 10 GB
+   kept and every download are free).
+2. In this folder: `npx wrangler r2 bucket create nerdy-updates`
+3. `npx wrangler secret put BUILD_TOKEN`: paste a long random text (the GitHub build's upload password; the same text
+   goes into the GitHub build's secrets).
+4. `npm run deploy` (until step 1 is done, a deploy fails on the `[[r2_buckets]]` lines of `wrangler.toml`).
+5. Keep `../licences/nerdy-update.key` safe (a USB stick next to the other keys) and put it into the GitHub build's
+   secrets. **Lost, no copy sold can ever be updated again**: they would all need a new installer by hand.
+
 ## Changing the address
 
 The `workers.dev` subdomain is the account's (Cloudflare dashboard → Workers & Pages → your subdomain), and the
@@ -64,6 +81,10 @@ once, so a custom domain (or a second route to the same worker) is the safer mov
   itself. Copies of Nerdy built before it simply keep checking every few hours.
 
 - New code (after a change in `src/worker.js`): `npm run deploy`.
+- The updates: tables `releases` (one line per version: stage ready / test / all / stopped, required, notes) and
+  `release_events` (who did what); both are made by the server itself (`ensureSchema`). Tests:
+  `node ../scripts/licence/test/updates.e2e.mjs` (the server) and `node ../scripts/licence/test/update-desktop.e2e.mjs`
+  (a real installed test copy updating itself and going back).
 - Look at the data: Cloudflare dashboard → Storage & Databases → D1 → nerdy-licence (tables `keys`, `events`, `sales`;
   `admin_used` only keeps the key maker's requests of the last 15 minutes, so a copied one cannot be sent again).
 - Too many requests: each address may send 60 a minute to each path (`[[ratelimits]]` in `wrangler.toml`); past that
@@ -75,6 +96,8 @@ once, so a custom domain (or a second route to the same worker) is the safer mov
 
 - `MASTER_PUBLIC` in `wrangler.toml` must stay the seller's public key, the same as `PUBLIC_KEY` in
   `src-tauri/src/licence.rs`.
+- The update key (`../licences/nerdy-update.key`): its public half is built into every copy sold. A new key means no
+  copy already sold accepts an update anymore.
 - Who may take a licence away: the server signs its refusals (freed, moved, blocked, deleted) with `PROOF_KEY` for the
   nonce the app sent; the app removes nothing on an unsigned answer. The live link only asks the app to check: it can
   take nothing away by itself.

@@ -1,5 +1,6 @@
 mod closing;
 mod licence;
+mod update;
 
 // The page as a PDF file at `path`, written by WebView2 itself (what its print would give): the exam's sheets, which the page shows
 // only when printed (app/_lib/print.ts), as vector pages with the fonts' letters in them, each sheet of its own size (CSS @page).
@@ -61,7 +62,19 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![export_pdf, licence::licence_status, licence::licence_prepare, licence::licence_activate, licence::licence_confirm, licence::licence_drop])
+        // updates: used from Rust only (update.rs); the page has no permission for the plugin's own commands
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(update::Pending::default())
+        .invoke_handler(tauri::generate_handler![
+            export_pdf,
+            licence::licence_status,
+            licence::licence_prepare,
+            licence::licence_activate,
+            licence::licence_confirm,
+            licence::licence_drop,
+            update::update_check,
+            update::update_install
+        ])
         .on_window_event(|window, event| {
             // (the only window: when it is gone, the program ends; closing.rs)
             if matches!(event, tauri::WindowEvent::Destroyed) && window.label() == "main" {

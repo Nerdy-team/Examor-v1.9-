@@ -15,6 +15,8 @@ import serverAddress from "@/licence-server/address.json";
 // moved, blocked, deleted) only with a refusal it signed for the nonce sent with that check: the desktop side checks it.
 // While the app is open it also keeps a live link to the server (keepLive): the server rings it when its key is blocked,
 // deleted or freed, and the app checks at once. Without the link (blocked by a network), it checks every 10 minutes.
+// The same link says "update" when the team releases or stops a version: the updates (app/_update/update.ts) listen to it
+// with onLiveUpdate, and may stop editing with addEditGuard (a required update).
 
 export type LicenceState = "none" | "invalid" | "other-machine" | "active" | "grace" | "expired" | "check-needed" | "clock";
 
@@ -174,6 +176,8 @@ function stored(name: string): string | null {
 }
 const fake = () => stored(FAKE_KEY) as LicenceState | null;
 const serverUrl = () => stored("nerdy.licence.server")?.replace(/\/+$/, "") || LICENCE_SERVER;
+/** the activation server this app talks to (the updates ask the same one) */
+export const licenceServerUrl = () => serverUrl();
 // The team's `tauri dev` runs without a licence (a developer's computer should not take a teacher's key). To test the
 // licence in development: NEXT_PUBLIC_LICENCE_IN_DEV=1 when starting `next dev`, or localStorage["nerdy.licence.enforce"] = "1".
 const devFree = () => dev() && process.env.NEXT_PUBLIC_LICENCE_IN_DEV !== "1" && stored("nerdy.licence.enforce") !== "1";
@@ -276,11 +280,14 @@ function connectLive(l: NonNullable<typeof live>) {
     l.open = true;
     l.retry = 0;
     l.ping = setInterval(() => ws.readyState === WebSocket.OPEN && ws.send("ping"), PING_MS);
-    // back online after a while: the key may have changed meanwhile
+    // back online after a while: the key may have changed meanwhile (and a version may have been released)
     if (Date.now() - lastCheck() > 60 * 1000) void recheckLicence(true);
+    liveUpdate.forEach((f) => f("open"));
   };
   ws.onmessage = (e) => {
-    if (live === l && e.data === "check") void recheckLicence(true);
+    if (live !== l) return;
+    if (e.data === "check") void recheckLicence(true);
+    if (e.data === "update") liveUpdate.forEach((f) => f("rung"));
   };
   ws.onclose = () => {
     if (l.ping) clearInterval(l.ping);
@@ -295,6 +302,20 @@ function retryLive(l: NonNullable<typeof live>) {
   if (live !== l) return;
   const wait = Math.min(5 * 60 * 1000, 2000 * 2 ** l.retry++);
   l.timer = setTimeout(() => live === l && connectLive(l), wait);
+}
+
+const liveUpdate = new Set<(why: "rung" | "open") => void>();
+/** the live link's "update" (a version released or stopped: "rung") and each time it opens ("open": it may have been
+ *  closed while one was released) */
+export function onLiveUpdate(f: (why: "rung" | "open") => void) {
+  liveUpdate.add(f);
+  return () => void liveUpdate.delete(f);
+}
+
+/** May this copy ask for updates: the desktop app with a licence key the server may still take (it decides) */
+export function updatesAllowed(): boolean {
+  const st = snap.status;
+  return desktop() && !fake() && !!st?.key && ["active", "grace", "check-needed", "clock"].includes(st.state);
 }
 
 /** is the live link open (the quiet checks can then be hours apart) */
@@ -401,8 +422,17 @@ export function recheckLicence(now = false): Promise<"ok" | "offline" | "lost" |
 export const openLicenceDialog = () => set({ dialog: true });
 export const closeLicenceDialog = () => set({ dialog: false });
 
-/** May the exam be changed? False only while the licence is read-only; each refusal makes the notice show itself. */
+const editGuards = new Set<() => boolean>();
+/** another reason editing waits (a required update): the guard answers false to refuse, and shows why itself */
+export function addEditGuard(guard: () => boolean) {
+  editGuards.add(guard);
+  return () => void editGuards.delete(guard);
+}
+
+/** May the exam be changed? False while the licence is read-only (each refusal makes the notice show itself), or while
+ *  a guard refuses (a required update waiting to be installed). */
 export function canEdit(): boolean {
+  for (const guard of editGuards) if (!guard()) return false;
   if (snap.mode !== "read-only") return true;
   set({ nudge: snap.nudge + 1 });
   return false;

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import WindowButtons from "@/app/_components/window-buttons/WindowButtons";
 import { APP_LANGS, loadAppLang, saveAppLang, subscribeAppLang, type AppLang } from "@/app/_lang/appLang";
 import { isTauri } from "@/app/_lib/isTauri";
+import UpdateBar from "@/app/_update/UpdateBar";
 import {
   activateLicence,
   closeLicenceDialog,
@@ -26,7 +27,8 @@ import { LICENCE_STRINGS, fill, type LicenceStrings } from "./strings";
 // Wraps every page (app/layout.tsx). In the desktop app: no activated key → the activation screen instead of the page
 // (activating needs the internet once); an ended licence, or one not checked online for too long → the Labs are closed and
 // the exam editor is read-only (useExam asks canEdit()); a floating notice near the end, in the grace days, while read-only
-// and when a check online is due (with "Check now"); the licence window (File → Licence…, or Renew on the notice).
+// and when a check online is due (with "Check now"); the licence window (File → Licence…, or Renew on the notice); the
+// update bar (app/_update/UpdateBar.tsx).
 // In a browser it only passes the page through.
 
 function useLang() {
@@ -47,6 +49,8 @@ export default function LicenceGate({ children }: { children: ReactNode }) {
     <>
       {lab ? <LabLocked /> : children}
       {snap.status && !lab && <Notice status={snap.status} nudge={snap.nudge} />}
+      {/* the updates (app/_update): only once the app may work; the server answers licensed copies only */}
+      <UpdateBar />
       {snap.dialog && snap.status && <LicenceDialog status={snap.status} />}
     </>
   );

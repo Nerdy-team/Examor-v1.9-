@@ -30,3 +30,10 @@ binding = "DB"
 database_name = "nerdy-licence"
 # made by README step 3 (npx wrangler d1 create nerdy-licence, 2026-12-18, region WEUR)
 database_id = "dd259567-d495-4131-8b1a-d344cb791438"
+
+# the update installers built by GitHub (worker.js "Updates"). R2 has to be turned on once in the Cloudflare dashboard
+# (R2 -> it asks for a payment card; nothing is charged at our size), then: npx wrangler r2 bucket create nerdy-updates
+# BUILD_TOKEN (the GitHub build's upload password) is a secret: npx wrangler secret put BUILD_TOKEN
+[[r2_buckets]]
+binding = "UPDATES"
+bucket_name = "nerdy-updates"

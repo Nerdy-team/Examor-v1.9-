@@ -86,10 +86,11 @@ export function serverDeps() {
 
 /**
  * Runs the activation server on this computer (`wrangler dev`), its database in `data` (made empty when not given).
- * The rate limit is off unless `rateLimit` (the tests send many requests at once).
+ * The rate limit is off unless `rateLimit` (the tests send many requests at once). `buildToken`: what the GitHub build
+ * sends to upload a version (the real one is a secret on the real server).
  * -> { url, stop(), start() } (stop/start: to try what the app and the key maker do offline)
  */
-export async function localServer({ masterHex, proofKey, data, port, rateLimit = false }) {
+export async function localServer({ masterHex, proofKey, data, port, rateLimit = false, buildToken = "test-build-token" }) {
   serverDeps();
   const own = !data;
   data ??= tempFolder("nerdy-server-");
@@ -110,7 +111,7 @@ export async function localServer({ masterHex, proofKey, data, port, rateLimit =
     running: () => !!child,
     async start() {
       if (child) return;
-      child = spawn("node", [WRANGLER, "dev", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", data, "--var", `MASTER_PUBLIC:${masterHex}`, "--var", `PROOF_KEY:${proofKey}`, "--var", `RATE_LIMIT_OFF:${rateLimit ? "0" : "1"}`], {
+      child = spawn("node", [WRANGLER, "dev", "--port", String(port), "--ip", "127.0.0.1", "--persist-to", data, "--var", `MASTER_PUBLIC:${masterHex}`, "--var", `PROOF_KEY:${proofKey}`, "--var", `RATE_LIMIT_OFF:${rateLimit ? "0" : "1"}`, "--var", `BUILD_TOKEN:${buildToken}`], {
         cwd: SERVER_DIR,
         stdio: "ignore",
         detached: process.platform !== "win32",
