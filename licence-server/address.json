@@ -1,0 +1,4 @@
+{
+  "_note": "The activation server's address: the ONLY place to change it. Read by the app (app/_licence/licence.ts, built into each copy at build time) and by the key maker (scripts/licence/keymaker.mjs). Any https://<name>.workers.dev address is already allowed by the app window's security policy; an address on your own domain must also be added to connect-src in src-tauri/tauri.conf.json. Copies already sold keep the address they were built with: keep the old address answering until they are updated (licence-server/README.md).",
+  "address": "https://nerdy-licence.mo3tazx.workers.dev"
+}

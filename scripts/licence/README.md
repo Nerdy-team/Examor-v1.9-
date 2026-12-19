@@ -16,7 +16,7 @@ Everyone on the team uses the same key maker with the same private key. The list
 
 3. Put the locked key file `nerdy-private-key.locked.json` in `licences`. Get it in person (USB stick) from whoever holds it. Get the password in person too, never by message. The file is useless without the password.
 4. Open the key maker: double-click `scripts\licence\Nerdy key maker.cmd`, or run `npm run keymaker`.
-5. Type the password, then use **Server** (top right) to set the activation server's address, the same one for everyone: `https://nerdy-licence.<name>.workers.dev`.
+5. Type the password. The activation server's address comes from `licence-server/address.json` in the repository (the same file the app is built with), so nothing else needs setting. **Server** (top right) only sets a different address for this computer; leave it empty to follow the file.
 
 A `licences` folder somewhere else also works: set `NERDY_LICENCES=<folder>`. The key maker refuses a folder inside a git repository, so the key can never be committed.
 
@@ -44,7 +44,7 @@ A `licences` folder somewhere else also works: set `NERDY_LICENCES=<folder>`. Th
 | `nerdy-private-key.pem` | the same key before a password is set (`keygen.mjs`); setting the password replaces it | nobody, once the password is set |
 | `nerdy-server-key.txt` | the activation server's own key (its `PROOF_KEY` secret) | only whoever deploys the server, plus a backup |
 | `keys-issued.csv` | this computer's copy of the list of teachers | made by the key maker |
-| `settings.json` | the activation server's address | made by the key maker |
+| `settings.json` | this computer's own server address, if one was set with **Server** | made by the key maker |
 
 Never make a new private key or server key: every key already sold, and every copy of Nerdy already installed, depends on them.
 

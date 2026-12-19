@@ -39,18 +39,27 @@ const lock = () => {
   privateKey = null;
 };
 
-/** the activation server's address, kept in ../licences/settings.json (NERDY_LICENCE_SERVER chooses another for a test) */
+/**
+ * The activation server's address: the team's one in licence-server/address.json (the app is built with the same file),
+ * unless this computer set its own with the Server button (../licences/settings.json; empty = the team's).
+ * NERDY_LICENCE_SERVER chooses another one for the tests and the practice setup.
+ */
 function settings() {
   let saved = {};
+  let team = "";
   try {
     saved = JSON.parse(readFileSync(SETTINGS, "utf8"));
   } catch {}
-  return { server: process.env.NERDY_LICENCE_SERVER || saved.server || "" };
+  try {
+    team = JSON.parse(readFileSync(resolve(here, "../../licence-server/address.json"), "utf8")).address ?? "";
+  } catch {}
+  return { server: process.env.NERDY_LICENCE_SERVER || saved.server || team, own: saved.server || "", team };
 }
 
 function state() {
   if (privateKey && Date.now() - lastUse > IDLE_LOCK) lock();
-  return { keyFile: keyFileState(), unlocked: !!privateKey, folder: LICENCES, sales: SALES, minPassword: MIN_PASSWORD, maxName: MAX_NAME, info: INFO, server: settings().server, label: LABEL };
+  const s = settings();
+  return { keyFile: keyFileState(), unlocked: !!privateKey, folder: LICENCES, sales: SALES, minPassword: MIN_PASSWORD, maxName: MAX_NAME, info: INFO, server: s.server, serverOwn: s.own, serverTeam: s.team, label: LABEL };
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -141,7 +150,12 @@ const api = {
     unlocked();
     const url = String(server ?? "").trim().replace(/\/+$/, "");
     if (url && !/^https:\/\/[^\s/]+$/i.test(url) && !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(url)) throw new Error("the address looks like https://nerdy-licence.<your-name>.workers.dev");
-    writeFileSync(SETTINGS, JSON.stringify({ ...settings(), server: url }, null, 2));
+    let saved = {};
+    try {
+      saved = JSON.parse(readFileSync(SETTINGS, "utf8"));
+    } catch {}
+    // empty = follow the team's address (licence-server/address.json) again
+    writeFileSync(SETTINGS, JSON.stringify({ ...saved, server: url }, null, 2));
     return state();
   },
   issue: (body) => ({ key: issueKey(unlocked(), body) }),

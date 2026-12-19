@@ -282,8 +282,8 @@
 <div class="modal" id="serverModal" hidden>
   <form class="card" id="serverForm">
     <h2>Activation server</h2>
-    <p>The address of your Cloudflare Worker, shown at the end of <code>npm run deploy</code> (licence-server/README.md). Making keys works without it; it is needed to share the list of teachers with the team, to see which keys are activated and to free or block one. Every team member sets the same address.</p>
-    <input class="field" id="serverUrl" placeholder="https://nerdy-licence.your-name.workers.dev" dir="ltr" spellcheck="false">
+    <p>Needed to share the list of teachers with the team, to see which keys are activated and to free or block one (making keys works without it). Leave the box empty to use the team's address, kept in <code>licence-server/address.json</code>: <b id="serverTeam" dir="ltr"></b>. Type another address only to use a different server on this computer.</p>
+    <input class="field" id="serverUrl" placeholder="(the team's address)" dir="ltr" spellcheck="false">
     <div class="error" id="serverError"></div>
     <div class="actions" style="justify-content:flex-end">
       <button type="button" class="btn" id="serverCancel">Cancel</button>
@@ -493,7 +493,8 @@ $("pwForm").onsubmit = async (e) => {
 
 // ---- the server's address ----
 function openServer() {
-  $("serverUrl").value = S.server || "";
+  $("serverUrl").value = S.serverOwn || "";
+  $("serverTeam").textContent = S.serverTeam || "none set";
   $("serverError").textContent = "";
   $("serverModal").hidden = false;
   $("serverUrl").focus();

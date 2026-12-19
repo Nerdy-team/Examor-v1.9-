@@ -28,5 +28,5 @@ new_sqlite_classes = ["Live"]
 [[d1_databases]]
 binding = "DB"
 database_name = "nerdy-licence"
-# filled in by README step 3 (npx wrangler d1 create nerdy-licence prints it)
-database_id = "00000000-0000-0000-0000-000000000000"
+# made by README step 3 (npx wrangler d1 create nerdy-licence, 2026-12-18, region WEUR)
+database_id = "dd259567-d495-4131-8b1a-d344cb791438"

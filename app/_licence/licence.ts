@@ -1,6 +1,7 @@
 "use client";
 
 import { isTauri } from "@/app/_lib/isTauri";
+import serverAddress from "@/licence-server/address.json";
 
 // The licence, as the desktop app reports it (src-tauri/src/licence.rs checks the key and the server's proof; keys are made
 // by scripts/licence/; the activation server is licence-server/). One small store for the whole app: the gate
@@ -45,10 +46,11 @@ export type ActivationError = "format" | "signature" | "expired" | "other-machin
 type Prepared = { error: "format" | "signature" | "expired" | null; machine: string };
 type Activation = { ok: boolean; error: string | null; status: LicenceStatus };
 
-/** The activation server. NEXT_PUBLIC_LICENCE_SERVER at build time chooses another one (licence-server/README.md). The
- *  window's content security policy must allow its address: connect-src in src-tauri/tauri.conf.json (it allows
- *  https://*.workers.dev; a server on your own domain must be added there). */
-export const LICENCE_SERVER = (process.env.NEXT_PUBLIC_LICENCE_SERVER || "https://nerdy-licence.workers.dev").replace(/\/+$/, "");
+/** The activation server: its address is kept in ONE place, licence-server/address.json (the key maker reads it too).
+ *  NEXT_PUBLIC_LICENCE_SERVER at build time chooses another one (the tests, the practice setup). The window's content
+ *  security policy must allow the address: connect-src in src-tauri/tauri.conf.json (it allows https://*.workers.dev; a
+ *  server on your own domain must be added there). */
+export const LICENCE_SERVER = (process.env.NEXT_PUBLIC_LICENCE_SERVER || serverAddress.address).replace(/\/+$/, "");
 
 /** what the app may do: "open" (no licence needed: not the desktop app), "checking", "locked" (activation screen),
  *  "full" (active or in its grace), "read-only" (ended, or not checked online for too long: exams open, print and export;

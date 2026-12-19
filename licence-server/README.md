@@ -29,12 +29,31 @@ In a terminal, in this folder (`licence-server`):
 5. `npx wrangler secret put PROOF_KEY`: when asked, paste the one line in `..\..\licences\nerdy-server-key.txt`.
 6. `npm run deploy`: it prints the address, like `https://nerdy-licence.<your-name>.workers.dev`.
 7. Open that address in a browser: it should show `{"ok":true,"service":"nerdy-licence"}`.
-8. Give the address to:
-   - **the app**: set it as `LICENCE_SERVER` in `app/_licence/licence.ts`, or build with
-     `NEXT_PUBLIC_LICENCE_SERVER=<address>`. Every copy sold must be built with the right address. A `*.workers.dev`
-     address is already allowed by the app window's security policy; an address on your own domain must also be added
-     to `connect-src` in `src-tauri/tauri.conf.json`, or the app cannot reach it.
-   - **the key maker**: the **Server** button at the top, on every team member's computer.
+8. Put the address in `address.json` (this folder). That one file gives it to both:
+   - **the app**: built into each copy when it is built (`app/_licence/licence.ts`). Build with
+     `NEXT_PUBLIC_LICENCE_SERVER=<address>` to use another one for a single build.
+   - **the key maker**: on every team member's computer that has the repo. The **Server** button is only needed to
+     use a different address on one computer (leave it empty to follow `address.json`).
+
+Online now (deployed 2026-12-18): `https://nerdy-licence.mo3tazx.workers.dev`, database `nerdy-licence`
+(id in `wrangler.toml`, region WEUR).
+
+## Changing the address
+
+The `workers.dev` subdomain is the account's (Cloudflare dashboard → Workers & Pages → your subdomain), and the
+worker's name (`name` in `wrangler.toml`) is the first part.
+
+1. Make the new address answer first: rename the subdomain, or `npm run deploy` under the new name, or add a custom
+   domain to the worker (dashboard → the worker → Settings → Domains & Routes).
+2. Change `address` in `address.json`. A `https://*.workers.dev` address is already allowed by the app window's
+   security policy; an address on your own domain must also be added to `connect-src` in `src-tauri/tauri.conf.json`,
+   or the app cannot reach it.
+3. Build the app again and give teachers the new copy. Team members pull the repo (their key makers then use it).
+
+Copies already sold keep the address they were built with: they cannot check in with the new one. Keep the old address
+answering (same worker, same database) until every teacher has the new copy. A copy that cannot reach any server
+still works for 30 days after its last check, then asks to go online. Renaming the subdomain stops the old address at
+once, so a custom domain (or a second route to the same worker) is the safer move.
 
 ## Later
 
