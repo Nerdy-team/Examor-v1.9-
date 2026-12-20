@@ -14,7 +14,7 @@ How the app and the server do it: `ARCHITECTURE.md`, "Updates"; the server's sid
 
 ## Setting it up (once)
 
-On GitHub (github.com/dhdhsjse/Examor-v1.9- → Settings → Secrets and variables → Actions → New repository secret):
+On GitHub (github.com/Nerdy-team/Examor-v1.9- → Settings → Secrets and variables → Actions → New repository secret):
 
 | Name | Value |
 |---|---|

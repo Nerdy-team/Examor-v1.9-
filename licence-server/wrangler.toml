@@ -8,7 +8,7 @@ compatibility_date = "2026-12-01"
 MASTER_PUBLIC = "f68aadaf75556f25c0ae663aa7b870786e1e5f454884d667d49e94f80eea400b"
 # the repository the key maker's "Build new version" asks to build (.github/workflows/build-update.yml, branch main).
 # GITHUB_TOKEN is a secret: npx wrangler secret put GITHUB_TOKEN (scripts/update/README.md)
-GITHUB_REPO = "dhdhsjse/Examor-v1.9-"
+GITHUB_REPO = "Nerdy-team/Examor-v1.9-"
 # PROOF_KEY is a secret: npx wrangler secret put PROOF_KEY
 
 # at most 60 requests a minute from one address, on each of /v1/activate and /v1/admin (a teacher's app asks a few

@@ -141,7 +141,7 @@ try {
   r = await admin({ action: "update-build" });
   const d = gh.dispatches[0];
   t.ok(r.ok && r.version === "1.0.5", "Build new version asks for 1.0.5");
-  t.ok(d && d.ref === "main" && d.inputs.version === "1.0.5" && d.inputs.by === "PC-TEST" && /\/repos\/dhdhsjse\/Examor-v1\.9-\//.test(d.path), "GitHub is asked to build main at 1.0.5 for PC-TEST, in the team's repository");
+  t.ok(d && d.ref === "main" && d.inputs.version === "1.0.5" && d.inputs.by === "PC-TEST" && /\/repos\/Nerdy-team\/Examor-v1\.9-\//.test(d.path), "GitHub is asked to build main at 1.0.5 for PC-TEST, in the team's repository");
   t.ok(gh.auth.every((a) => a === "Bearer gh-test"), "with the server's GitHub token (never the key maker's)");
   r = await admin({ action: "update-build", bigger: true });
   t.ok(r.version === "1.1.0", "a bigger update: 1.1.0");

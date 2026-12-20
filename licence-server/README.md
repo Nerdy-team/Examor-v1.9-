@@ -56,7 +56,7 @@ Online now (deployed 2026-12-18): `https://nerdy-licence.mo3tazx.workers.dev`, d
    goes into the GitHub build's secrets).
 3. The key maker's **Build** button asks GitHub through this server, so the server needs a GitHub token: github.com →
    Settings → Developer settings → Fine-grained tokens → Generate new token; Repository access: only
-   `dhdhsjse/Examor-v1.9-`; Permissions: **Actions: Read and write** (nothing else); an expiry date you will remember
+   `Nerdy-team/Examor-v1.9-`; Permissions: **Actions: Read and write** (nothing else); an expiry date you will remember
    (a new token is put the same way). Then `npx wrangler secret put GITHUB_TOKEN` and paste it. The repo's name is
    `GITHUB_REPO` in `wrangler.toml`. Without the token the key maker says so and only the Build button is off.
    (The same KV namespace keeps the co-workers' key maker, `keymaker/bundle`, sent by GitHub with the same
