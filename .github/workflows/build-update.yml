@@ -1,7 +1,9 @@
 # Builds a Nerdy update on GitHub's Windows machine, signs it with the team's update key and uploads it to the activation
 # server, where it waits as READY until a team member releases it from the key maker (test keys first, then everyone).
 # Started by the key maker's "Build new version" (through the server), or by hand: Actions -> Build Nerdy update -> Run
-# workflow. Always builds the branch main. The installer goes to our server only: nothing is kept on GitHub.
+# workflow. Builds the branch main, and the installer goes to our server only: nothing is kept on GitHub. Two options, for
+# a test by hand only (off unless ticked): "Commit to build" (an older version, e.g. to test updating from it) and
+# "Keep the .exe" (the installer is also kept on the run's page for 1 day, to download and install by hand).
 #
 # Repository secrets (Settings -> Secrets and variables -> Actions):
 #   TAURI_SIGNING_PRIVATE_KEY   the text of licences/nerdy-update.key (the update key; its public half is in tauri.conf.json)
@@ -28,6 +30,16 @@ on:
         required: false
         type: boolean
         default: false
+      ref:
+        description: "Commit to build (leave main; an older commit only to test updating from it)"
+        required: false
+        type: string
+        default: "main"
+      keep_exe:
+        description: "Keep the .exe on this run's page for 1 day (to install it by hand)"
+        required: false
+        type: boolean
+        default: false
 
 # one build at a time
 concurrency:
@@ -44,7 +56,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: main
+          ref: ${{ inputs.ref || 'main' }}
 
       - uses: actions/setup-node@v5
         with:
@@ -66,11 +78,22 @@ jobs:
           VERSION: ${{ inputs.version }}
           BY: ${{ inputs.by }}
           NO_UPLOAD: ${{ inputs.no_upload }}
+          KEEP_EXE: ${{ inputs.keep_exe }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
           NERDY_BUILD_TOKEN: ${{ secrets.NERDY_BUILD_TOKEN }}
           NODE_OPTIONS: --max-old-space-size=6144
         run: |
-          args=(--version "$VERSION" --by "${BY:-github}" --commit "$GITHUB_SHA")
+          args=(--version "$VERSION" --by "${BY:-github}" --commit "$(git rev-parse HEAD)")
           if [ "$NO_UPLOAD" = "true" ]; then args+=(--no-upload); fi
+          if [ "$KEEP_EXE" = "true" ]; then args+=(--out kept-installer); fi
           node scripts/update/publish.mjs "${args[@]}"
+
+      - name: Keep the .exe for 1 day
+        if: ${{ inputs.keep_exe }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nerdy_${{ inputs.version }}_x64-setup
+          path: kept-installer/*.exe
+          retention-days: 1
+          if-no-files-found: error
