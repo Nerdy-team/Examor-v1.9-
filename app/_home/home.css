@@ -58,13 +58,8 @@
   padding: 22px 32px 0;
 }
 .home-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; letter-spacing: -0.01em; }
-.home-mark { width: 30px; height: 30px; flex: none; border-radius: 9px; box-shadow: 0 1px 2px rgb(30 40 90 / 0.18), 0 6px 14px -6px rgb(47 90 224 / 0.55); }
-[data-theme="dark"] .home-mark { box-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 16px -6px rgb(60 120 240 / 0.6); }
-/* the stroke writes itself in, then the spark lands */
-.home-mark-stroke { stroke-dasharray: 30; stroke-dashoffset: 30; animation: home-mark-draw 0.45s var(--ease-out) 0.12s forwards; }
-.home-mark-spark { transform-box: fill-box; transform-origin: center; transform: scale(0); animation: home-mark-pop 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.4) 0.45s forwards; }
-@keyframes home-mark-draw { to { stroke-dashoffset: 0; } }
-@keyframes home-mark-pop { to { transform: scale(1); } }
+.home-mark { width: 30px; height: 30px; flex: none; border-radius: 9px; box-shadow: 0 1px 2px rgb(60 40 0 / 0.2), 0 6px 14px -6px rgb(200 150 10 / 0.55); }
+[data-theme="dark"] .home-mark { box-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 16px -6px rgb(245 197 24 / 0.35); }
 .home-back {
   display: inline-flex; align-items: center; gap: 6px;
   height: 36px; padding: 0 14px 0 10px; border-radius: 999px;
@@ -211,8 +206,7 @@ a.hub-card:focus-visible, button.hub-card:focus-visible { box-shadow: var(--home
 @media (prefers-reduced-motion: reduce) {
   .home *, .home *::before, .home *::after { animation: none !important; transition: none !important; }
   .home-rise, .lab-ball, .lab-bubble { opacity: 1; }
-  .ex-line, .ex-curve, .home-mark-stroke { stroke-dashoffset: 0; }
-  .home-mark-spark { transform: none; }
+  .ex-line, .ex-curve { stroke-dashoffset: 0; }
   .lab-ball { offset-distance: 50%; }
 }
 
