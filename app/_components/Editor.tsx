@@ -60,6 +60,7 @@ import { useBlockClipboard } from "@/app/_lib/useBlockClipboard";
 import { useExam, type DropPoint } from "@/app/_lib/useExam";
 import { canEdit } from "@/app/_licence/licence";
 import { registerBeforeUpdate } from "@/app/_update/update";
+import { registerCloseGuard, within } from "@/app/_lib/windowClosing";
 import { addVersion, type Version } from "@/app/_lib/versions";
 import { adoptFile, adoptVersion, loadExam } from "@/app/_lib/myExams";
 import { appLayout } from "@/app/_features/app";
@@ -82,6 +83,9 @@ import type { CanvasTool } from "./workspace/ToolRail";
 import type { OpenedTarget } from "./math-keyboard/FloatingKeyboard";
 import Workspace, { type Editing } from "./workspace/Workspace";
 import { templatesForBlock } from "@/app/_features/rail/galleries";
+
+// The longest the window waits for the exam to be written when it closes; after it, the teacher is asked (as when the write failed).
+const CLOSE_SAVE_LIMIT_MS = 8000;
 
 const fileName = (title: string) => title.replace(/[\\/:*?"<>|]+/g, "").trim() || "exam";
 const KEYBOARD_KEY = "examBuilder.mathKeyboard";
@@ -1057,28 +1061,19 @@ export default function Editor({ start }: { start: Start }) {
   useEffect(() => registerBeforeUpdate(() => flushRef.current()), []);
   useEffect(() => {
     if (isTauri()) {
-      let unlisten: (() => void) | undefined;
-      let stopped = false;
-      void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
-        getCurrentWindow()
-          .onCloseRequested(async (e) => {
-            if (await flushRef.current()) return;
-            const { ask } = await import("@tauri-apps/plugin-dialog");
-            const tr = trRef.current;
-            const leave = await ask(tr("Your latest changes could not be saved on this computer. Close anyway and lose them?"), {
-              title: "Nerdy",
-              kind: "warning",
-              okLabel: tr("Close anyway"),
-              cancelLabel: tr("Cancel"),
-            });
-            if (!leave) e.preventDefault();
-          })
-          .then((fn) => (stopped ? fn() : (unlisten = fn))),
-      );
-      return () => {
-        stopped = true;
-        unlisten?.();
-      };
+      // (a guard of the window's one close handler, app/_lib/windowClosing.ts; a write that hangs counts as not saved, so the
+      // teacher is asked instead of the window waiting for ever)
+      return registerCloseGuard(async () => {
+        if (await within(flushRef.current(), CLOSE_SAVE_LIMIT_MS, false)) return true;
+        const { ask } = await import("@tauri-apps/plugin-dialog");
+        const tr = trRef.current;
+        return ask(tr("Your latest changes could not be saved on this computer. Close anyway and lose them?"), {
+          title: "Nerdy",
+          kind: "warning",
+          okLabel: tr("Close anyway"),
+          cancelLabel: tr("Cancel"),
+        });
+      });
     }
     const hidden = () => document.visibilityState === "hidden" && void flushRef.current();
     const leaving = (e: BeforeUnloadEvent) => {

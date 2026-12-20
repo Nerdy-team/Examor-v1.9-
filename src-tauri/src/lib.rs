@@ -73,12 +73,19 @@ pub fn run() {
             licence::licence_confirm,
             licence::licence_drop,
             update::update_check,
-            update::update_install
+            update::update_install,
+            closing::close_answered
         ])
         .on_window_event(|window, event| {
-            // (the only window: when it is gone, the program ends; closing.rs)
-            if matches!(event, tauri::WindowEvent::Destroyed) && window.label() == "main" {
-                closing::exit_after_last_window();
+            if window.label() != "main" {
+                return;
+            }
+            match event {
+                // (a close the page never answers still closes; closing.rs)
+                tauri::WindowEvent::CloseRequested { .. } => closing::close_requested(window),
+                // (the only window: when it is gone, the program ends; closing.rs)
+                tauri::WindowEvent::Destroyed => closing::exit_after_last_window(),
+                _ => {}
             }
         })
         .setup(|app| {
