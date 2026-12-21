@@ -4,5 +4,9 @@ export const brandLogoPanel: Feature = {
   id: "panel.brand.logo",
   kind: "panel",
   label: "Nerdy",
-  render: () => <div className="grid size-7 shrink-0 place-items-center rounded-[8px] bg-accent text-[13px] font-bold text-white">N</div>,
+  // Nerdy's cat, the same picture as the app's icon and the start screen's mark (public/brand/nerdy-cat.png).
+  render: () => (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src="/brand/nerdy-cat.png" width={28} height={28} alt="Nerdy" draggable={false} className="size-7 shrink-0 rounded-[8px]" />
+  ),
 };

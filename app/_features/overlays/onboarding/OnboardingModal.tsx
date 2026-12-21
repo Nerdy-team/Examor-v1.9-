@@ -261,12 +261,9 @@ export function OnboardingModal({ ctx }: { ctx: Ctx }) {
       >
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
-              <rect width="32" height="32" rx="8" fill="#0071e3" />
-              <rect x="9" y="9" width="14" height="2.5" rx="1.25" fill="#fff" />
-              <rect x="9" y="15" width="14" height="2.5" rx="1.25" fill="#fff" />
-              <rect x="9" y="21" width="9" height="2.5" rx="1.25" fill="#fff" />
-            </svg>
+            {/* Nerdy's cat, the same picture as the app's icon (public/brand/nerdy-cat.png) */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/nerdy-cat.png" width={32} height={32} alt="" aria-hidden="true" draggable={false} className="size-8 shrink-0 rounded-[8px]" />
             <span className="text-lg font-bold text-indigo-700">Nerdy</span>
           </div>
           <button
