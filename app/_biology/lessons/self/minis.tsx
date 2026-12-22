@@ -4,8 +4,8 @@
 import * as THREE from "three";
 import { Rodent } from "../dna/mouse";
 import { B_COLOR, MACRO_COLOR, NUCLEUS_COLOR, RBC_COLOR, T_COLOR } from "../immunity/cells";
-import { skinGeometry } from "./anatomy";
-import { ORGAN_COLOR, BODY_COLOR } from "./body";
+import { BodyPiece } from "../../human/minis";
+import { BODY_COLOR } from "./body";
 import { STEEL, STRAIN_COLOR, SUTURE_COLOR } from "./grafts";
 import { A1_COLOR, A3_COLOR, B2M_COLOR, II_A_COLOR, II_B_COLOR, MEMBRANE_COLOR, PEPTIDE_COLOR } from "./cmh";
 import { FATHER_COLOR, HAPLO_COLOR, MOTHER_COLOR } from "./family";
@@ -23,57 +23,21 @@ import { Dropper, FLUO_COLOR, FluoAntibody, GLASS_COLOR, SlideGlass, Vial } from
 const std = (color: string, emissive = "#000000") => <meshStandardMaterial color={color} roughness={0.45} emissive={emissive} emissiveIntensity={0.4} />;
 const BALL = new THREE.SphereGeometry(1, 24, 16);
 
-export const BodyMini = () => (
-  <mesh geometry={skinGeometry()} scale={0.055}>
-    <meshStandardMaterial color={BODY_COLOR} emissive={BODY_COLOR} emissiveIntensity={0.25} transparent opacity={0.5} roughness={0.35} />
-  </mesh>
-);
-const organ = (color: string, s: [number, number, number]) =>
-  function OrganMini() {
-    return (
-      <mesh geometry={BALL} scale={s}>
-        {std(color, color)}
-      </mesh>
-    );
-  };
-export const MarrowMini = () => (
-  <mesh rotation={[0, 0, 0.6]}>
-    <capsuleGeometry args={[0.2, 1.4, 6, 16]} />
-    {std(ORGAN_COLOR.bonemarrow, ORGAN_COLOR.bonemarrow)}
-  </mesh>
-);
-export const ThymusMini = () => (
-  <group>
-    {[-0.3, 0.3].map((x) => (
-      <mesh key={x} position={[x, 0, 0]} geometry={BALL} scale={[0.32, 0.6, 0.25]}>
-        {std(ORGAN_COLOR.thymus, ORGAN_COLOR.thymus)}
-      </mesh>
-    ))}
-  </group>
-);
-export const SpleenMini = organ(ORGAN_COLOR.spleen, [0.45, 0.85, 0.35]);
-export const TonsilsMini = () => (
-  <group>
-    {[-0.3, 0.3].map((x) => (
-      <mesh key={x} position={[x, 0, 0]} geometry={BALL} scale={0.28}>
-        {std(ORGAN_COLOR.tonsils, ORGAN_COLOR.tonsils)}
-      </mesh>
-    ))}
-  </group>
-);
-export const NodesMini = () => (
-  <group>
-    <mesh rotation={[0, 0, Math.PI / 2]}>
-      <cylinderGeometry args={[0.05, 0.05, 1.8, 8]} />
-      {std(ORGAN_COLOR.lymphnodes, ORGAN_COLOR.lymphnodes)}
-    </mesh>
-    {[-0.6, 0, 0.6].map((x) => (
-      <mesh key={x} position={[x, 0, 0]} geometry={BALL} scale={0.2}>
-        {std(ORGAN_COLOR.lymphnodes, ORGAN_COLOR.lymphnodes)}
-      </mesh>
-    ))}
-  </group>
-);
+// the organs: cut out of the body itself
+export const BodyMini = () => <BodyPiece pieces={[{ layer: "skin" }]} glass={BODY_COLOR} />;
+/** the top of a femur, sawn open: red marrow between the bone's fine bars */
+export const MarrowMini = () => {
+  const near = { x: 0.1, y: 0.88, z: 0, r: 0.1 };
+  return <BodyPiece pieces={[{ layer: "femur", near }, { layer: "femurcut", near }]} />;
+};
+export const ThymusMini = () => <BodyPiece pieces={[{ layer: "thymus" }]} />;
+export const SpleenMini = () => <BodyPiece pieces={[{ layer: "spleen" }]} />;
+export const TonsilsMini = () => <BodyPiece pieces={[{ layer: "tonsil" }]} />;
+/** the nodes of an armpit, on their vessels */
+export const NodesMini = () => {
+  const near = { x: -0.13, y: 1.32, z: 0, r: 0.07 };
+  return <BodyPiece pieces={[{ layer: "lymphnodes", near }, { layer: "lymphvessels", near }]} />;
+};
 const cell = (color: string, nucleus: string, k = 1) =>
   function CellMini() {
     return (

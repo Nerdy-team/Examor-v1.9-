@@ -1,0 +1,6 @@
+human-body.glb is adapted from (changes were made; both CC Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/):
+
+- BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.
+- Lungs and palatine tonsils: HuBMAP CCF 3D Reference Object Library.
+
+Made for this app, not scanned: the lymph vessels, lymph nodes and thoracic duct, the linea alba, the femur's cut face.

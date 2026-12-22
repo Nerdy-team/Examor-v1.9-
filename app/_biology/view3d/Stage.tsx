@@ -14,6 +14,7 @@ import { type Move, useView, view } from "../core/view";
 import { LessonCtx } from "./Pick";
 import { photoView } from "../core/photo";
 import { type Quality, useQuality } from "../core/quality";
+import { lessonEnds, ownPicture } from "./own";
 
 /** the black veil over the canvas and the scale bar's parts, written to directly (no React render per frame) */
 export const overlay = {
@@ -27,6 +28,7 @@ export default function Stage({ lesson }: { lesson: Lesson }) {
   const q = useQuality();
   const def = lesson.levels[level];
   const down = useRef<[number, number] | null>(null);
+  useEffect(() => () => lessonEnds.forEach((f) => f()), [lesson]);
   return (
     <div
       className="absolute inset-0"
@@ -74,6 +76,8 @@ function Speed({ q }: { q: Quality }) {
   const setDpr = useThree((s) => s.setDpr);
   const st = useRef({ dpr: 0, last: 0, sum: 0, n: 0, slow: 0, capped: false, drawn: 0 });
   useFrame(({ gl, scene, camera }) => {
+    // a level that draws itself, at its own pace
+    if (ownPicture.current) return ownPicture.current();
     const s = st.current;
     const now = performance.now();
     const top = q === "low" ? 1 : Math.min(2, window.devicePixelRatio || 1);
@@ -194,6 +198,10 @@ function Rig({ lesson }: { lesson: Lesson }) {
 
   const planMove = (m: Move, from: string, target: LevelDef, start: Pose): Leg[] => {
     const home = homeOf(target);
+    if (m.kind === "look") {
+      const to = m.pose ? { p: v3(m.pose.position), t: v3(m.pose.target) } : home;
+      return [{ from: start, to, dur: 1.4, fade: [0, 0, 0, 1], ease: easeInOut }];
+    }
     if (m.kind === "home") {
       return [{ from: start, to: homeOf(target, view.get().homeZoom), dur: 0.8, fade: [0, 0, 0, 1], ease: easeInOut }];
     }

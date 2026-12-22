@@ -11,6 +11,8 @@ import { deeperOf, type Lesson } from "../core/lesson";
 import { useView, view } from "../core/view";
 import { tx, useLang } from "../i18n";
 import { STRINGS } from "../strings";
+import { BodyPiece } from "../human/minis";
+import { type System, SYSTEM_NAMES } from "../human/state";
 
 export function InfoCard({
   lesson,
@@ -29,15 +31,19 @@ export function InfoCard({
   const level = useView((v) => v.level);
   const el = sel ? lesson.elements[sel.id] : null;
   if (!sel || !el) return null;
+  // a part of the body: its own name and shape; the lesson's organs keep their window
+  const part = sel.part && sel.id === "body" ? sel.part : null;
+  const title = part ? part.name[0].toUpperCase() + part.name.slice(1) : tx(el.name, lang);
+  const about = tx(part ? SYSTEM_NAMES[part.system as System] : el.def, lang);
   const now = (step && el.now?.[step.id]) ?? el.now?.[phase.id];
-  const to = deeperOf(lesson, el.id, level);
+  const to = part ? null : deeperOf(lesson, el.id, level);
   const deeper = to ? lesson.levels[to] : null;
   const other = el.lesson ? lessons.find((l) => l.id === el.lesson!.lesson) : null;
   return (
     <aside
-      key={el.id}
+      key={part ? `${part.layer} ${part.part}` : el.id}
       className="bio-card bio-glass pointer-events-auto flex w-[300px] flex-col overflow-hidden rounded-2xl"
-      aria-label={tx(el.name, lang)}
+      aria-label={title}
       data-testid="bio-card"
     >
       <div className="relative h-[150px] bg-[radial-gradient(circle_at_50%_45%,rgb(255_255_255/0.07),transparent_70%)]">
@@ -46,7 +52,7 @@ export function InfoCard({
           <hemisphereLight args={["#cfe3ff", "#1b1024", 0.7]} />
           <directionalLight position={[3, 4, 5]} intensity={1.8} />
           <Spin>
-            <el.Mini />
+            {part ? <BodyPiece pieces={[{ layer: part.layer, part: part.part }]} /> : <el.Mini />}
           </Spin>
         </Canvas>
         <button
@@ -63,7 +69,7 @@ export function InfoCard({
       <div className="flex flex-col gap-2.5 px-4 pt-3 pb-4">
         <h2 className="flex items-center gap-2 text-[15px] leading-snug font-semibold" dir="auto">
           <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: el.color }} />
-          <span dir="auto">{tx(el.name, lang)}</span>
+          <span dir="auto">{title}</span>
         </h2>
         {(el.size || now) && (
           <div className="flex flex-col divide-y divide-(--b-sep) overflow-hidden rounded-xl bg-(--b-group) text-[13px]">
@@ -71,9 +77,11 @@ export function InfoCard({
             {now && <Row label={s.now}>{tx(now, lang)}</Row>}
           </div>
         )}
-        <p className="text-[13px] leading-relaxed text-(--b-ink-2)" dir="auto" data-testid="bio-card-def">
-          {tx(el.def, lang)}
-        </p>
+        {about !== title && (
+          <p className="text-[13px] leading-relaxed text-(--b-ink-2)" dir="auto" data-testid="bio-card-def">
+            {about}
+          </p>
+        )}
         {deeper && (
           <button
             type="button"

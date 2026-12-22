@@ -29,14 +29,14 @@ const ARABIC = /[؀-ۿ]/;
 
 type Side = "above" | "below" | "left" | "right";
 
-function labelTexture(text: string, color: string, on: boolean, side: Side = "above") {
-  const key = `${on ? 1 : 0}|${color}|${side}|${text}`;
+function labelTexture(text: string, color: string, on: boolean, side: Side = "above", reach?: number) {
+  const key = `${on ? 1 : 0}|${color}|${side}|${reach ?? ""}|${text}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const k = 3;
   const px = 12;
   const vertical = side === "above" || side === "below";
-  const stem = vertical ? 12 : 22;
+  const stem = reach ?? (vertical ? 12 : 22);
   const ph = 24;
   const font = `600 ${px}px ${fontFamily()}`;
   const cv = document.createElement("canvas");
@@ -112,16 +112,18 @@ function labelTexture(text: string, color: string, on: boolean, side: Side = "ab
 const WS = new THREE.Vector3();
 
 /** unscaled: inside a scaled group, keep the usual size on screen (the group's scale undone); side: the pill above its
- * dot (the usual), or beside it on a level stem, for stacked parts named from the side */
-export function Label({ id, at, visible = true, unscaled = false, side = "above" }: { id: string; at: Vec3; visible?: boolean; unscaled?: boolean; side?: Side }) {
+ * dot (the usual), or beside it on a level stem, for stacked parts named from the side; reach: the
+ * stem's length (px); lit: as when it is clicked; onSelect: what a click does (else
+ * it opens its element's window) */
+export function Label({ id, at, visible = true, unscaled = false, side = "above", reach, lit = false, onSelect }: { id: string; at: Vec3; visible?: boolean; unscaled?: boolean; side?: Side; reach?: number; lit?: boolean; onSelect?: () => void }) {
   const lesson = useLesson();
   const lang = useLang();
   const shown = useView((s) => s.labels);
-  const on = useView((s) => s.selected?.id === id);
+  const on = useView((s) => s.selected?.id === id) || lit;
   const el = lesson.elements[id];
   const H = useThree((s) => s.size.height);
   const fov = useThree((s) => (s.camera as THREE.PerspectiveCamera).fov);
-  const tag = useMemo(() => (el ? labelTexture(tx(el.name, lang), el.color, on, side) : null), [el, lang, on, side]);
+  const tag = useMemo(() => (el ? labelTexture(tx(el.name, lang), el.color, on, side, reach) : null), [el, lang, on, side, reach]);
   const taking = usePhotoTaking();
   const place = useRef<THREE.Group>(null);
   const spr = useRef<THREE.Sprite>(null);
@@ -130,10 +132,10 @@ export function Label({ id, at, visible = true, unscaled = false, side = "above"
   useEffect(() => {
     const g = place.current;
     if (!live || !g) return;
-    const r = { id, obj: g };
+    const r = { id, obj: g, beside: reach && (side === "left" ? -reach : side === "right" ? reach : undefined) };
     photoLabels.add(r);
     return () => photoLabels.remove(r);
-  }, [live, id]);
+  }, [live, id, side, reach]);
   // a sprite whose size does not change with distance: its scale is a share of the screen's height
   const k = (2 * Math.tan(((fov / 2) * Math.PI) / 180)) / Math.max(H, 1);
   useFrame(() => {
@@ -155,7 +157,8 @@ export function Label({ id, at, visible = true, unscaled = false, side = "above"
       onClick={(e) => {
         if (e.delta > 4 || view.get().moving) return;
         e.stopPropagation();
-        view.select(id, at);
+        if (onSelect) onSelect();
+        else view.select(id, at);
       }}
     >
       <spriteMaterial map={tag.tex} sizeAttenuation={false} depthTest={false} depthWrite={false} transparent toneMapped={false} />

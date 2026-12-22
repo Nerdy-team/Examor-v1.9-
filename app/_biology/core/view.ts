@@ -6,17 +6,28 @@ import { useSyncExternalStore } from "react";
 import type { Scope, Vec3 } from "./lesson";
 
 export interface Move {
-  kind: "in" | "out" | "home";
+  kind: "in" | "out" | "home" | "look";
   level: string;
   /** where to dive (in the level shown now) */
   point?: Vec3;
+  /** where to look from (look; none: the level's own place) */
+  pose?: { position: Vec3; target: Vec3 };
   /** a new number for every move asked */
   n: number;
 }
 
+/** a part of the human body: its layer, its number there, its exact name, the system it belongs to */
+export interface BodyPart {
+  layer: string;
+  part: number;
+  name: string;
+  system: string;
+}
+
 export interface ViewState {
   level: string;
-  selected: { id: string; point: Vec3 } | null;
+  /** `part`: a named part of the human body rather than the element itself */
+  selected: { id: string; point: Vec3; part?: BodyPart } | null;
   hovered: string | null;
   labels: boolean;
   phaseNames: boolean;
@@ -112,8 +123,8 @@ export const view = {
     }
     set({ level, selected: null, hovered: null, move: null, moving: false, codeAa: null, marked: null, bench: null, homeZoom: 1 });
   },
-  select(id: string, point: Vec3) {
-    set({ selected: { id, point } });
+  select(id: string, point: Vec3, part?: BodyPart) {
+    set({ selected: { id, point, part } });
   },
   deselect() {
     if (state.selected) set({ selected: null });
@@ -142,6 +153,11 @@ export const view = {
   home() {
     if (state.moving) return;
     set({ move: { kind: "home", level: state.level, n: ++moves } });
+  },
+  /** glide to a place in the level (null: the level's own), with the window of what is looked at */
+  look(pose: { position: Vec3; target: Vec3 } | null, at: { id: string; point: Vec3 }) {
+    if (state.moving) return;
+    set({ move: { kind: "look", level: state.level, pose: pose ?? undefined, n: ++moves }, selected: at, hovered: null });
   },
   /** frame the level from farther (or back to its usual place, 1), the camera gliding there */
   frame(zoom: number) {
