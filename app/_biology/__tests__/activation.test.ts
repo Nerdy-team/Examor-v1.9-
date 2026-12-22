@@ -33,7 +33,7 @@ describe("amino-acid activation: the lesson", async () => {
 
   it("is in the lesson menu, and the two lessons lead to each other", () => {
     // the program's order: 2AS first, then 3AS
-    expect(LESSONS.map((l) => l.id)).toEqual(["cell-unit", "dna-unity", "protein-synthesis", "genetic-code", "aa-activation", "protein-structure", "enzymes", "self", "humoral", "cellular", "nerve", "synapse", "drugs", "photo1", "photo2", "photo-style", "immunity-style"]);
+    expect(LESSONS.map((l) => l.id)).toEqual(["cell-unit", "dna-unity", "protein-synthesis", "genetic-code", "aa-activation", "protein-structure", "enzymes", "self", "humoral", "cellular", "nerve", "synapse", "drugs", "photo1", "photo2"]);
     const ps = LESSONS.find((l) => l.id === "protein-synthesis")!;
     expect(ps.next?.lesson).toBe("aa-activation");
     expect(activation.next).toEqual({ lesson: "protein-synthesis", level: "ribosome", t: 55 });

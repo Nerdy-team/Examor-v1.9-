@@ -1,5 +1,6 @@
 // Photosynthesis — a style preview (to see the look before the three photosynthesis lessons are built): a plant in the
 // sun, a piece of leaf cut out, a chloroplast cut open, the thylakoid membrane's chain, the Calvin cycle as carbon beads.
+// Taken out of the Lab's lesson list (2026-12-22); its scenes, parts and colours stay: the real lessons use them.
 
 import type { ElementDef, Lesson, Tx } from "../../core/lesson";
 import { CalvinScene } from "./calvin";

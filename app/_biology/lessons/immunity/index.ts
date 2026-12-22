@@ -1,5 +1,6 @@
 // Immunity — a style preview (to see the look before the three immunity lessons are built): blood and a virus, an
 // antibody, HIV layer by layer.
+// Taken out of the Lab's lesson list (2026-12-22); its scenes, parts and colours stay: the real lessons use them.
 
 import type { ElementDef, Lesson, Tx } from "../../core/lesson";
 import { CH_COLOR, CL_COLOR, AntibodyScene, SS_COLOR, VH_COLOR, VL_COLOR } from "./antibody";
