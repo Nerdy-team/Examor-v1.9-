@@ -41,7 +41,13 @@ export async function saveBench(as = false) {
 /** Open (Ctrl+O): a bench file. Returns false when the file is not a bench. */
 export async function openBench(): Promise<boolean> {
   const got = await openLabFile().catch(() => null);
-  if (!got) return true;
+  return got ? openPicked(got) : true;
+}
+
+/** a file double-clicked in Windows (app/_lib/openedFile.ts); the one already open stays as it is, with its changes */
+export const openDoubleClicked = async (got: { text: string; path: string; name: string }) => fileState.get().path === got.path || openPicked(got);
+
+async function openPicked(got: { text: string; path: string | null; name: string }): Promise<boolean> {
   const b = parseBench(got.text);
   if (!b) return false;
   await replace(b, { path: got.path, name: got.name });

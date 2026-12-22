@@ -85,7 +85,7 @@ The lab is built step by step; the user tests each step before the next one.
   at an equilibrium (esterification, a weak acid) particles keep changing both ways. They move faster when hot.
 - **Step 10 (done): saving.** A lab (its bench whole, with its clock) is kept three ways, all in the lab's own places: My
   labs (every lab worked on, kept by itself; File → My labs… opens or deletes one), its file (File → Save / Save as… write
-  a ".chem.json" file: in the desktop app where the user picks, Save then writes it again; a download in a browser; Open…
+  a ".chem.nerdy" file: in the desktop app where the user picks, Save then writes it again; a download in a browser; Open…
   reads one; a file icon by the name, with a dot while changes are not saved in it), and versions (each Save, and the
   bench before another one replaces it; File → Version history… restores one; 30 a lab). File → Ready benches…: the
   program's experiments of the year chosen, each "Equipment" (pieces laid out, empty) or "Assembled" (ready to Play).

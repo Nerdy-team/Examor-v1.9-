@@ -1,7 +1,7 @@
 // Electricity Lab: saving. A bench is kept three ways, all in the lab's own places:
 //   autosave: the open bench, a moment after each change and when the window closes; opening the lab brings it back;
 //   My benches: every bench worked on is kept in the app (benches/<id>.json, listed in benches/index.json);
-//   a file: Save / Save as write a ".elec.json" file the user picks (a download in a browser); Open reads one.
+//   a file: Save / Save as write a ".elec.nerdy" file the user picks (a download in a browser); Open reads one.
 
 import { defOf } from "../catalog/parts";
 import { type BenchDoc, type Drawing, type FitModel, type Part, type Rot, type SymbolPlace, type Wire, emptyDoc } from "./doc";
@@ -104,7 +104,7 @@ export function parseBench(text: string): BenchDoc | null {
   }
 }
 
-export const fileNameFor = (title: string) => `${(title.trim() || "bench").replace(/[\\/:*?"<>|]+/g, "-").slice(0, 80)}.elec.json`;
+export const fileNameFor = (title: string) => `${(title.trim() || "bench").replace(/[\\/:*?"<>|]+/g, "-").slice(0, 80)}.elec.nerdy`;
 
 // ---- Autosave ----
 

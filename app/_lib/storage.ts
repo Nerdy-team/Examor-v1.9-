@@ -2,6 +2,7 @@ import type { Asset } from "./library";
 import { keepStorage, readJson, writeJson } from "./appStore";
 import { newId } from "./id";
 import { isTauri } from "./isTauri";
+import { NERDY_EXT, OPEN_ACCEPT, OPEN_EXTS, nerdyName } from "@/app/_labkit/nerdyFile";
 import { hasContent, keepExam, syncExam } from "./myExams";
 import type { ExamDoc } from "./types";
 
@@ -50,19 +51,20 @@ export function pickFile(accept: string): Promise<File | null> {
 // In the desktop app the file an exam was opened from or saved to is known (its path): Ctrl+S writes it again, like Word. In a
 // browser a save is a download (no path), and opening reads a picked file.
 
-const EXAM_FILTER: FileFilter = { name: "Exam", extensions: ["json"] };
+const EXAM_FILTER: FileFilter = { name: "Nerdy exam", extensions: [NERDY_EXT] };
+const OPEN_FILTER: FileFilter = { name: "Nerdy exam", extensions: OPEN_EXTS }; // (and the .json ones from before)
 export const fileNameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 /** Asks where (desktop) and writes the exam there. The path written to ("" in a browser: downloaded), or null when cancelled. */
 export async function saveExamAs(text: string, suggested: string): Promise<string | null> {
   if (isTauri()) {
     const { save } = await import("@tauri-apps/plugin-dialog");
-    const path = await save({ defaultPath: suggested, filters: [EXAM_FILTER] });
+    const path = await save({ defaultPath: nerdyName(suggested), filters: [EXAM_FILTER] });
     if (!path) return null;
     await writeExamAt(path, text);
     return path;
   }
-  return (await saveFile(text, suggested, EXAM_FILTER)) ? "" : null;
+  return (await saveFile(text, nerdyName(suggested), EXAM_FILTER)) ? "" : null;
 }
 
 /** Writes the exam over its file (desktop). (Straight in it: the app may write only the file the teacher picked, not one beside it;
@@ -76,12 +78,12 @@ export async function writeExamAt(path: string, text: string): Promise<void> {
 export async function openExamFile(): Promise<{ text: string; path: string | null; name: string } | null> {
   if (isTauri()) {
     const { open } = await import("@tauri-apps/plugin-dialog");
-    const path = await open({ multiple: false, directory: false, filters: [EXAM_FILTER] });
+    const path = await open({ multiple: false, directory: false, filters: [OPEN_FILTER] });
     if (typeof path !== "string") return null;
     const fs = await import("@tauri-apps/plugin-fs");
     return { text: await fs.readTextFile(path), path, name: fileNameOf(path) };
   }
-  const file = await pickFile(".json,application/json");
+  const file = await pickFile(OPEN_ACCEPT);
   return file ? { text: await file.text(), path: null, name: file.name } : null;
 }
 

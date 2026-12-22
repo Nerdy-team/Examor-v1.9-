@@ -47,7 +47,15 @@ export async function saveLab(as = false) {
 /** Open (Ctrl+O): a lab's file */
 export async function openLab() {
   const got = await openLabFile().catch(() => null);
-  if (!got) return;
+  if (got) await openPicked(got);
+}
+
+/** a file double-clicked in Windows (app/_lib/openedFile.ts); the one already open stays as it is, with its changes */
+export async function openDoubleClicked(got: { text: string; path: string; name: string }) {
+  if (fileState.get().path !== got.path) await openPicked(got);
+}
+
+async function openPicked(got: { text: string; path: string | null; name: string }) {
   const lab = parseLab(got.text);
   if (!lab) return ui.set({ notice: "file.invalid" });
   await replace(lab.bench, lab.clock, { path: got.path, name: got.name });

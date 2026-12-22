@@ -15,7 +15,9 @@ import { Properties } from "./ui/Properties";
 import { Shelf } from "./ui/Shelf";
 import { TopBar } from "./ui/TopBar";
 import { usePanels } from "./ui/layout";
+import { openDoubleClicked } from "./ui/fileActions";
 import { FileDialogs } from "./ui/FileDialogs";
+import { registerOpener } from "@/app/_labkit/openers";
 import { loadTheme, saveTheme, type Theme } from "./ui/theme";
 import { autosaveFileOf, ModeCtx, type LabMode } from "./ui/mode";
 
@@ -43,7 +45,9 @@ export default function ChemistryApp({ mode = "2d" }: { mode?: LabMode }) {
       // kept only once the old bench is back, so an empty bench never overwrites it; and kept in My labs
       const a = startAutosave(labStore, undefined, autosaveFileOf(mode));
       const b = startKeeping(labStore);
+      const c = registerOpener("chemistry", (f) => openDoubleClicked(f).then(() => setFitTick((n) => n + 1)));
       stop = () => {
+        c();
         a();
         b();
       };

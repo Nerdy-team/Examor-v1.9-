@@ -65,6 +65,23 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "resources": {
+      "icons/nerdy-file.ico": "nerdy-file.ico"
+    },
+    "fileAssociations": [
+      {
+        "ext": ["nerdy"],
+        "name": "Nerdy.File",
+        "description": "Nerdy file",
+        "mimeType": "application/x-nerdy",
+        "role": "Editor"
+      }
+    ],
+    "windows": {
+      "nsis": {
+        "installerHooks": "installer.nsh"
+      }
+    },
     "android": {
       "debugApplicationIdSuffix": ".debug"
     }

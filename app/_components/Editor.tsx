@@ -60,6 +60,7 @@ import { useBlockClipboard } from "@/app/_lib/useBlockClipboard";
 import { useExam, type DropPoint } from "@/app/_lib/useExam";
 import { canEdit } from "@/app/_licence/licence";
 import { registerBeforeUpdate } from "@/app/_update/update";
+import { registerOpener } from "@/app/_labkit/openers";
 import { registerCloseGuard, within } from "@/app/_lib/windowClosing";
 import { addVersion, type Version } from "@/app/_lib/versions";
 import { adoptFile, adoptVersion, loadExam } from "@/app/_lib/myExams";
@@ -149,6 +150,8 @@ export default function Editor({ start }: { start: Start }) {
   const uiLang = useAppLang(); // the app-wide choice, also changed from the labs
   const [themeMode, setThemeMode] = useThemeMode();
   const tr = (text: string, vars?: Record<string, string | number>) => translate(uiLang, text, vars);
+  // (no exam of before, and none opened from a file since: the welcome window shows)
+  const [fresh, setFresh] = useState(initial.fresh);
   const exam = useExam(initial.doc, tr);
   const { doc, selectedId } = exam;
 
@@ -795,7 +798,7 @@ export default function Editor({ start }: { start: Start }) {
 
   const saveAs = async () => {
     try {
-      const path = await saveExamAs(JSON.stringify(fullDoc), file ? fileNameOf(file.path) : `${fileName(doc.meta.title)}.exam.json`);
+      const path = await saveExamAs(JSON.stringify(fullDoc), file ? fileNameOf(file.path) : `${fileName(doc.meta.title)}.nerdy`);
       if (path === null) return;
       setFile(path ? { path, saved: fullDoc } : null);
       notify(path ? tr("Saved to “{file}”", { file: fileNameOf(path) }) : tr("Exam saved"));
@@ -841,7 +844,9 @@ export default function Editor({ start }: { start: Start }) {
     } catch (e) {
       return notify(tr("Could not open: {error}", { error: String(e) }));
     }
-    if (!picked) return;
+    if (picked) await openPicked(picked);
+  };
+  const openPicked = async (picked: { text: string; path: string | null }) => {
     const read = parseExamFile(picked.text);
     if (!read) return notify(tr("This file is not a Nerdy exam"));
     const { doc: opened, listed } = await adoptFile(read);
@@ -850,8 +855,17 @@ export default function Editor({ start }: { start: Start }) {
     setFile(picked.path ? { path: picked.path, saved: opened } : null);
     setEditing(null);
     setSession((s) => s + 1);
+    setFresh(false);
     notify(tr("Opened “{title}”", { title: opened.meta.title }));
   };
+  // A .nerdy file double-clicked in Windows (app/_lib/openedFile.ts). The one already open stays as it is, with its changes.
+  const openDoubleClicked = useRef<(f: { text: string; path: string }) => Promise<void>>(async () => {});
+  useEffect(() => {
+    openDoubleClicked.current = async (f) => {
+      if (f.path !== file?.path) await openPicked(f);
+    };
+  });
+  useEffect(() => registerOpener("exam", (f) => openDoubleClicked.current(f)), []);
 
   // An exam of My exams, in one click: what is being worked on is written first (it stays in the list), and undo does not lead back to it.
   const openSaved = async (id: string) => {
@@ -1295,7 +1309,7 @@ export default function Editor({ start }: { start: Start }) {
     saveExam: () => void save(),
     saveExamAs: () => void saveAs(),
     examFile: file ? { name: fileNameOf(file.path), changed: file.saved !== fullDoc } : null,
-    startedFresh: initial.fresh,
+    startedFresh: fresh,
     showHistory: () => setHistory(true),
     myExams,
     showMyExams: () => setMyExams(true),

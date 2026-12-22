@@ -115,7 +115,7 @@ export type Shell = {
   saveExam: () => void; // Ctrl+S: over its file when it has one (desktop app), else like Save as
   saveExamAs: () => void; // Ctrl+Shift+S: asks where
   examFile: { name: string; changed: boolean } | null; // the file the exam was opened from or saved to (desktop app), and whether it changed since
-  startedFresh: boolean; // the app opened with no exam of before (first launch)
+  startedFresh: boolean; // the app opened with no exam of before (first launch), and none was opened from a file since
   showHistory: () => void;
   // My exams (File → My exams…): every exam, one click opens it. `flushSave`: writes what is not written yet, so that the list is up to date.
   myExams: boolean;

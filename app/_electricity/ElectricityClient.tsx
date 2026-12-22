@@ -23,9 +23,10 @@ import { SchematicPanel } from "./schematic/SchematicPanel";
 import { useAppLang } from "./i18n/lang";
 import { S } from "./strings";
 import { Library, MyBenches, ReadyBenches, TopBar, Versions } from "./ui/Chrome";
-import { openBench, openSaved, saveBench } from "./ui/fileActions";
+import { openBench, openDoubleClicked, openSaved, saveBench } from "./ui/fileActions";
 import { benchFromCircuit } from "./core/fromCircuit";
 import { takeHandedCircuit } from "@/app/_lib/circuit/handoff";
+import { registerOpener } from "@/app/_labkit/openers";
 import { BenchLoader } from "./ui/BenchLoader";
 import { ClockDock } from "./ui/ClockDock";
 import { DataDrawer, makeRow } from "./ui/DataDrawer";
@@ -118,6 +119,7 @@ export default function ElectricityClient() {
       .then(() => {
         if (!alive) return;
         stops = [startAutosave(benchStore), startKeeping(benchStore)];
+        stops.push(registerOpener("electricity", (f) => openDoubleClicked(f).then((ok) => void (!ok && setNotice(S.file.invalid)))));
         setReady(true);
       });
     return () => {

@@ -117,6 +117,8 @@ export function OnboardingModal({ ctx }: { ctx: Ctx }) {
   }
 
   const fresh = mode === "fresh";
+  // An exam was opened from a file meanwhile (a double-click in Windows started Nerdy): nothing to set up any more.
+  if (open && fresh && !ctx.shell.startedFresh) setOpen(false);
   const go = (step: Step) => setDraft((d) => ({ ...d, step }));
 
   // A new exam is a blank page with these settings; an existing one keeps its content (a copy goes to history first).

@@ -75,8 +75,8 @@ describe("a lab's file", () => {
     expect(parseLab("{}")).toBeNull();
     expect(parseLab("not json")).toBeNull();
     expect(parseLab(JSON.stringify({ format: "other", bench: {} }))).toBeNull();
-    expect(fileNameFor('Dosage: HCl/NaOH "1"')).toBe("Dosage- HCl-NaOH -1-.chem.json");
-    expect(fileNameFor("  ")).toBe("lab.chem.json");
+    expect(fileNameFor('Dosage: HCl/NaOH "1"')).toBe("Dosage- HCl-NaOH -1-.chem.nerdy");
+    expect(fileNameFor("  ")).toBe("lab.chem.nerdy");
   });
 });
 

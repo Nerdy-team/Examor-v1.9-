@@ -14,9 +14,10 @@ import { followSurfaces, isSurface, linkSurfaces, regroupTracks, withGroupsNotTr
 import { connectClick, copyOf, dragHandle, duplicate, fitView, followView, makePiece, moveMany, paste, pinLaunch, placePiece, placeTool, removeElements, setGroup, setOrigin, studyOf, withGroups, type ConnectState } from "./edit";
 import { Sim, checkSetup } from "./engine";
 import { cellsAsText, downloadCsv, downloadPng, downloadSvg, graphAsset, graphConfig, motionCols, motionDefaults, motionPicture, pictureAsset, saveToLibrary, scenePicture, tableAsset, tableCells } from "./exporter";
+import { registerOpener } from "@/app/_labkit/openers";
 import { APP_LANGS, saveAppLang, useAppLang } from "@/app/_lang/appLang";
 import { LabCtx, makeT } from "./i18n";
-import { addVersion, exportExperiment, forgetLast, importExperiment, keepExperiment, lastOpened, listExperiments, listVersions, loadExperiment, loadPieces, rememberLast, removeExperiment, savePieces, type ExpInfo, type ExpVersion, type Piece } from "./labStore";
+import { addVersion, exportExperiment, forgetLast, importExperiment, keepExperiment, lastOpened, listExperiments, listVersions, loadExperiment, loadPieces, readExperiment, rememberLast, removeExperiment, savePieces, type ExpInfo, type ExpVersion, type Piece } from "./labStore";
 import Properties, { ConditionsPane, ObstaclesPane, type PanelApi } from "./Properties";
 import { blankExperiment, openReadyMade, uid, type ReadyMade } from "./presets";
 import Scene from "./Scene";
@@ -659,11 +660,17 @@ export default function LabApp() {
       void exportExperiment(named);
     }
   };
-  const openFile = () =>
-    void importExperiment().then((r) => {
-      if (r === "invalid") setNotice(t("This file is not a Nerdy Lab experiment."));
-      else if (r) leaveWith(() => openExp({ ...r, id: uid("x") }));
-    });
+  const showFile = (r: Experiment | "invalid" | null) => {
+    if (r === "invalid") setNotice(t("This file is not a Nerdy Lab experiment."));
+    else if (r) leaveWith(() => openExp({ ...r, id: uid("x") }));
+  };
+  const openFile = () => void importExperiment().then(showFile);
+  // a .nerdy file double-clicked in Windows (app/_lib/openedFile.ts), once what the Lab opens with is there
+  const showFileRef = useRef(showFile);
+  useEffect(() => {
+    showFileRef.current = showFile;
+  });
+  useEffect(() => (ready ? registerOpener("experiment", (f) => showFileRef.current(readExperiment(f.text))) : undefined), [ready]);
 
   // ---------- pictures and library ----------
   const picture = (what: "setup" | "chrono") => (exp && sim ? scenePicture(exp, sim, frame, sceneSize.w, sceneSize.h, { bw, chrono: what === "chrono" }) : null);

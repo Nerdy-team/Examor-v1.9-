@@ -6,7 +6,7 @@ import { clockToSave, readBench, readClock, type BenchDoc, type ClockState, type
 // Lab's):
 //   My labs: every lab worked on is kept in the app by itself (labs/<labId>.json, listed in labs/index.json); one click
 //     opens it again;
-//   a file: Save / Save as write a ".chem.json" file the user picks (a download in a browser); Open reads one;
+//   a file: Save / Save as write a ".chem.nerdy" file the user picks (a download in a browser); Open reads one;
 //   versions: each Save, and the bench before another one replaces it, are kept (versions/<labId>/), 30 a lab.
 
 export const FORMAT = "examor-chemistry";
@@ -39,7 +39,7 @@ export function parseLab(text: string): { bench: BenchDoc; clock: ReturnType<typ
 }
 
 /** a file name from a lab's title */
-export const fileNameFor = (title: string) => `${(title.trim() || "lab").replace(/[\\/:*?"<>|]+/g, "-").slice(0, 80)}.chem.json`;
+export const fileNameFor = (title: string) => `${(title.trim() || "lab").replace(/[\\/:*?"<>|]+/g, "-").slice(0, 80)}.chem.nerdy`;
 
 // ---- My labs ----
 

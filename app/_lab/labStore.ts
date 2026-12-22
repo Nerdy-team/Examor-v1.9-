@@ -1,4 +1,5 @@
 import { keepStorage, readJson, removeJson, writeJson } from "@/app/_lib/appStore";
+import { NERDY_EXT, OPEN_ACCEPT } from "@/app/_labkit/nerdyFile";
 import { pickFile, saveFile } from "@/app/_lib/storage";
 import type { Element, Experiment, SceneKind } from "./types";
 
@@ -153,15 +154,19 @@ export function addVersion(exp: Experiment, label?: string): Promise<boolean> {
 
 // ---- files the teacher keeps where they like ----
 
-const FILTER = { name: "Nerdy Lab experiment", extensions: ["json"] };
+const FILTER = { name: "Nerdy Lab experiment", extensions: [NERDY_EXT] };
 
-export const exportExperiment = (exp: Experiment) => saveFile(JSON.stringify(exp, null, 1), `${exp.name.replace(/[\\/:*?"<>|]/g, " ").trim() || "experiment"}.lab.json`, FILTER);
+export const exportExperiment = (exp: Experiment) => saveFile(JSON.stringify(exp, null, 1), `${exp.name.replace(/[\\/:*?"<>|]/g, " ").trim() || "experiment"}.lab.nerdy`, FILTER);
 
 export async function importExperiment(): Promise<Experiment | "invalid" | null> {
-  const f = await pickFile(".json,application/json");
-  if (!f) return null;
+  const f = await pickFile(OPEN_ACCEPT);
+  return f ? readExperiment(await f.text()) : null;
+}
+
+/** an experiment file's text, read back */
+export function readExperiment(text: string): Experiment | "invalid" {
   try {
-    const e = JSON.parse(await f.text()) as Experiment;
+    const e = JSON.parse(text) as Experiment;
     return e.v === 1 && Array.isArray(e.elements) && typeof e.scene === "string" && e.display ? e : "invalid";
   } catch {
     return "invalid";

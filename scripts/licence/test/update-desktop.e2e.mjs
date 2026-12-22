@@ -71,7 +71,8 @@ function build(version, withFrontend) {
     version,
     build: { beforeBuildCommand: withFrontend ? "npm run build" : "" },
     app: { windows: [window], security: { csp } },
-    bundle: { targets: ["nsis"], createUpdaterArtifacts: true },
+    // (no .nerdy files: the test copy must not take them from a real Nerdy on this computer, nor remove them when uninstalled)
+    bundle: { targets: ["nsis"], createUpdaterArtifacts: true, fileAssociations: null, windows: { nsis: { installerHooks: null } } },
     plugins: { updater: { pubkey, requireSignedVersion: true, windows: { installMode: "passive" } } },
   };
   console.log(`Building ${PRODUCT} ${version} (tauri build --debug${withFrontend ? ", next build first" : ""})…`);

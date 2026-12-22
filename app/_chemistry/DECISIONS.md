@@ -54,7 +54,7 @@ From the ministry's yearly plans (التدرجات السنوية): 1AS July 201
 - Analysis: progress table; "My calculations" (the student types, ✓/✗ only when Show what's inside is on, answers saved);
   graph tools (tangent, t½, parallel tangents, derivative, two-line intersection, computed columns). Particle view in a
   floating window, simple molecules, a fixed scale.
-- Saving: autosave, My labs, Save / Save as (`.chem.json`), version history, ready benches for each program experiment in two
+- Saving: autosave, My labs, Save / Save as (`.chem.nerdy`), version history, ready benches for each program experiment in two
   levels (equipment laid out / assembled), lockable items.
 
 ## Step 0 details

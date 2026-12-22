@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { NERDY_EXT, OPEN_ACCEPT, OPEN_EXTS, nerdyName } from "./nerdyFile";
 import { isDesktop } from "./files";
 
 // A lab's own file, like a Word document: in the desktop app Save writes the file the bench was opened from or saved to (known for
@@ -45,20 +46,21 @@ export interface FileState<Doc> {
 
 /** One lab's files: `filterName` is what the desktop file dialogs call them ("Nerdy chemistry lab"); `Doc` is what the lab saves. */
 export function labFiles<Doc>(filterName: string) {
-  const FILTER = { name: filterName, extensions: ["json"] };
+  const FILTER = { name: filterName, extensions: [NERDY_EXT] };
+  const OPEN_FILTER = { name: filterName, extensions: OPEN_EXTS }; // (and the .json ones from before)
 
   /** asks where (desktop) and writes there. The path written to ("" in a browser: downloaded), or null when cancelled */
   async function saveLabAs(text: string, suggested: string): Promise<string | null> {
     if (isDesktop()) {
       const { save } = await import("@tauri-apps/plugin-dialog");
-      const path = await save({ defaultPath: suggested, filters: [FILTER] });
+      const path = await save({ defaultPath: nerdyName(suggested), filters: [FILTER] });
       if (!path) return null;
       await writeLabAt(path, text);
       return path;
     }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-    a.download = suggested;
+    a.download = nerdyName(suggested);
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     return "";
@@ -68,7 +70,7 @@ export function labFiles<Doc>(filterName: string) {
   async function openLabFile(): Promise<{ text: string; path: string | null; name: string } | null> {
     if (isDesktop()) {
       const { open } = await import("@tauri-apps/plugin-dialog");
-      const path = await open({ multiple: false, directory: false, filters: [FILTER] });
+      const path = await open({ multiple: false, directory: false, filters: [OPEN_FILTER] });
       if (typeof path !== "string") return null;
       const fs = await import("@tauri-apps/plugin-fs");
       return { text: await fs.readTextFile(path), path, name: fileNameOf(path) };
@@ -76,7 +78,7 @@ export function labFiles<Doc>(filterName: string) {
     const file = await new Promise<File | null>((resolve) => {
       const input = document.createElement("input");
       input.type = "file";
-      input.accept = ".json,application/json";
+      input.accept = OPEN_ACCEPT;
       input.onchange = () => resolve(input.files?.[0] ?? null);
       input.oncancel = () => resolve(null);
       input.click();

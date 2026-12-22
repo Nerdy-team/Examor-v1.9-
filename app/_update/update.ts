@@ -1,6 +1,7 @@
 "use client";
 
 import { isTauri } from "@/app/_lib/isTauri";
+import { updateRestart } from "@/app/_lib/openedFile";
 import { addEditGuard, licenceServerUrl, onLiveUpdate, subscribeLicence, updatesAllowed } from "@/app/_licence/licence";
 import type { AppLang } from "@/app/_lang/appLang";
 
@@ -169,9 +170,11 @@ export async function installUpdate(askLoseChanges: () => Promise<boolean>): Pro
       set({ progress: { done, total }, phase: total !== null && done >= total ? "installing" : "downloading" });
     });
     // (on Windows this does not come back when it works: the installer replaces Nerdy and opens it again)
+    updateRestart(true);
     await invoke("update_install");
     set({ phase: "installing" });
   } catch {
+    updateRestart(false);
     set({ phase: "failed" });
   } finally {
     unlisten?.();

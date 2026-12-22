@@ -1,6 +1,7 @@
 mod closing;
 mod licence;
 mod net;
+mod opened;
 mod update;
 
 // The page as a PDF file at `path`, written by WebView2 itself (what its print would give): the exam's sheets, which the page shows
@@ -60,12 +61,21 @@ async fn export_pdf(_path: String, _width: f64, _height: f64) -> Result<(), Stri
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    // one Nerdy at a time (opened.rs); first of all the plugins, so a second copy ends before it does anything. (Not for the pretend
+    // second computer of the licence tests, which runs beside the first: development builds only, licence.rs.)
+    if !(cfg!(debug_assertions) && std::env::var_os("NERDY_TEST_MACHINE").is_some()) {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+            opened::started_again(app, &args, std::path::Path::new(&cwd));
+        }));
+    }
+    builder
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
         // updates: used from Rust only (update.rs); the page has no permission for the plugin's own commands
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(update::Pending::default())
+        .manage(opened::Opened::default())
         .invoke_handler(tauri::generate_handler![
             export_pdf,
             licence::licence_status,
@@ -76,7 +86,9 @@ pub fn run() {
             net::server_ask,
             update::update_check,
             update::update_install,
-            closing::close_answered
+            closing::close_answered,
+            opened::opened_file,
+            opened::opened_done
         ])
         .on_window_event(|window, event| {
             if window.label() != "main" {
@@ -92,6 +104,9 @@ pub fn run() {
         })
         .setup(|app| {
             closing::guard_event_window();
+            // (started by a double-click on a .nerdy file; args_os: a name that is not valid Unicode must not stop the start)
+            let args: Vec<String> = std::env::args_os().map(|a| a.to_string_lossy().into_owned()).collect();
+            opened::keep(app.handle(), &args, &std::env::current_dir().unwrap_or_default());
             if cfg!(debug_assertions) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default()

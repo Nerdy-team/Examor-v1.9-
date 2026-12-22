@@ -34,6 +34,8 @@ tauri-plugin-updater = "~2.14"
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider", "system-proxy"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 tokio = { version = "1", features = ["macros", "net", "rt", "time"] }
+# one Nerdy at a time: a file double-clicked while it is open goes to its window (src/opened.rs)
+tauri-plugin-single-instance = "2"
 
 # the PDF of the exam written by WebView2 itself (src/lib.rs: export_pdf)
 [target.'cfg(windows)'.dependencies]
