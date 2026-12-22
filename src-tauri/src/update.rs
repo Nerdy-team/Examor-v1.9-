@@ -64,10 +64,8 @@ pub fn offer_of(version: &str, current: &str, raw: &serde_json::Value) -> Offer 
 
 /// The update check's address on this server.
 pub fn endpoint(server: &str) -> Result<tauri::Url, String> {
-    let base = server.trim().trim_end_matches('/');
-    if !(base.starts_with("https://") || (cfg!(debug_assertions) && base.starts_with("http://"))) {
-        return Err("the update server must be https".into());
-    }
+    let base = crate::net::server_url(server)?;
+    let base = base.as_str().trim_end_matches('/');
     format!("{base}/v1/update?version={{{{current_version}}}}&target={{{{target}}}}&arch={{{{arch}}}}").parse::<tauri::Url>().map_err(|e| e.to_string())
 }
 
@@ -87,6 +85,7 @@ pub async fn update_check(app: tauri::AppHandle, server: String) -> Result<Optio
     let Some((key, machine)) = crate::licence::kept_key(&app)? else {
         return Ok(None);
     };
+    let address = crate::net::server_url(&server)?;
     let mut builder = app
         .updater_builder()
         .endpoints(vec![endpoint(&server)?])
@@ -96,6 +95,8 @@ pub async fn update_check(app: tauri::AppHandle, server: String) -> Result<Optio
         .header("x-nerdy-machine", machine)
         .map_err(|e| e.to_string())?
         .timeout(std::time::Duration::from_secs(30))
+        // (the check and the download: found even when the usual DNS gives a dead address)
+        .configure_client(move |client| crate::net::reach(client, &address))
         .version_comparator(|current, release| release.version != current);
     if let Some(pubkey) = test_pubkey() {
         builder = builder.pubkey(pubkey);

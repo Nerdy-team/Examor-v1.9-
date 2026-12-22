@@ -72,7 +72,7 @@ worker's name (`name` in `wrangler.toml`) is the first part.
 
 1. Make the new address answer first: rename the subdomain, or `npm run deploy` under the new name, or add a custom
    domain to the worker (dashboard → the worker → Settings → Domains & Routes).
-2. Change `address` in `address.json`. A `https://*.workers.dev` address is already allowed by the app window's
+2. Change `address` in `address.json`. Change `known` with it (the new server's IP addresses; how: the note in that file). A `https://*.workers.dev` address is already allowed by the app window's
    security policy; an address on your own domain must also be added to `connect-src` in `src-tauri/tauri.conf.json`,
    or the app cannot reach it.
 3. Build the app again and give teachers the new copy. Push it to `main`: the co-workers' key makers download the new

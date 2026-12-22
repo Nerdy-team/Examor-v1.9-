@@ -93,6 +93,21 @@ describe("the activation server", () => {
     expect(await askServer({ key: "k", machine: "m" }, (async () => { throw new TypeError("Failed to fetch"); }) as unknown as typeof fetch)).toBe("offline");
     expect(await askServer({ key: "k", machine: "m" }, reply("nonsense"))).toEqual({ ok: false, error: "server" });
   });
+  it("asks through the desktop side when the page cannot reach it", async () => {
+    const q = { key: "k", machine: "m" };
+    const fails = (async () => { throw new TypeError("Failed to fetch"); }) as unknown as typeof fetch;
+    const hangs = (() => new Promise(() => {})) as unknown as typeof fetch;
+    const yes = { ok: true, proof: "desk" };
+    expect(await askServer(q, fails, async () => yes)).toEqual(yes);
+    expect(await askServer(q, hangs, async () => yes, 10)).toEqual(yes);
+    // the page's answer is enough: the desktop side is not asked
+    expect(await askServer(q, reply({ ok: true, proof: "p" }), async () => { throw new Error("not needed"); })).toEqual({ ok: true, proof: "p" });
+    // a slow page still counts when the desktop side fails
+    const slow = (() => new Promise((r) => setTimeout(() => r(new Response(JSON.stringify({ ok: true, proof: "p" }))), 40))) as unknown as typeof fetch;
+    expect(await askServer(q, slow, async () => { throw new Error("no"); }, 5)).toEqual({ ok: true, proof: "p" });
+    expect(await askServer(q, fails, async () => { throw new Error("no"); })).toBe("offline");
+    expect(await askServer(q, fails, async () => "nonsense")).toEqual({ ok: false, error: "server" });
+  });
   it("turns its refusals into the activation screen's messages", () => {
     expect(activationErrorOf("other-machine")).toBe("other-machine");
     expect(activationErrorOf("blocked")).toBe("blocked");

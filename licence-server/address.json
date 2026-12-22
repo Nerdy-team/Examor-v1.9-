@@ -1,4 +1,6 @@
 {
   "_note": "The activation server's address: the ONLY place to change it. Read by the app (app/_licence/licence.ts, built into each copy at build time) and by the key maker (scripts/licence/folder.mjs). Written once more in scripts/licence/Setup key maker (co-workers).cmd (it has no copy of the repo; a test checks the two match). Any https://<name>.workers.dev address is already allowed by the app window's security policy; an address on your own domain must also be added to connect-src in src-tauri/tauri.conf.json. Copies already sold keep the address they were built with: keep the old address answering until they are updated (licence-server/README.md).",
-  "address": "https://nerdy-licence.mo3tazx.workers.dev"
+  "address": "https://nerdy-licence.mo3tazx.workers.dev",
+  "_known": "IP addresses of that server that work where a provider's DNS gives dead ones (Cloudflare's own DNS gave them on 2026-12-20). The app's last way in, after asking Cloudflare's DNS itself: src-tauri/src/net.rs. Change them with the address: curl -H 'accept: application/dns-json' 'https://1.1.1.1/dns-query?name=<the server>&type=A'.",
+  "known": ["104.21.76.82", "172.67.191.108"]
 }

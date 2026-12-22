@@ -1,5 +1,6 @@
 mod closing;
 mod licence;
+mod net;
 mod update;
 
 // The page as a PDF file at `path`, written by WebView2 itself (what its print would give): the exam's sheets, which the page shows
@@ -72,6 +73,7 @@ pub fn run() {
             licence::licence_activate,
             licence::licence_confirm,
             licence::licence_drop,
+            net::server_ask,
             update::update_check,
             update::update_install,
             closing::close_answered

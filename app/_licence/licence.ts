@@ -117,8 +117,33 @@ export function newNonce(): string {
   return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-/** asks the server; "offline" when it cannot be reached (no internet, timeout) */
-export async function askServer(body: { key: string; machine: string; check?: boolean; nonce?: string }, fetcher: typeof fetch = fetch): Promise<ServerAnswer | "offline"> {
+type Question = { key: string; machine: string; check?: boolean; nonce?: string };
+
+/** how long the page's own request has before the desktop side asks too */
+const SECOND_WAY_MS = 4000;
+
+/** Asks the server; "offline" when it cannot be reached (no internet, timeout). Two ways: the page's own request, and when
+ *  it fails or takes long, the desktop side's (src-tauri/src/net.rs), which finds the server where the provider's DNS
+ *  gives a dead address. The first answer counts; asking twice is safe (a key already on this computer stays on it). */
+export async function askServer(
+  body: Question,
+  fetcher: typeof fetch = fetch,
+  second: ((body: Question) => Promise<unknown>) | null = isTauri() ? (b) => invoke("server_ask", { server: serverUrl(), body: b }) : null,
+  secondAfter = SECOND_WAY_MS,
+): Promise<ServerAnswer | "offline"> {
+  const page = askFromPage(body, fetcher);
+  if (!second) return page;
+  let t: ReturnType<typeof setTimeout> | undefined;
+  const early = await Promise.race([page, new Promise<"offline">((r) => (t = setTimeout(() => r("offline"), secondAfter)))]);
+  clearTimeout(t);
+  if (early !== "offline") return early;
+  const desk = second(body).then(answerOf, () => "offline" as const);
+  return Promise.race([page.then((a) => (a === "offline" ? desk : a)), desk.then((a) => (a === "offline" ? page : a))]);
+}
+
+const answerOf = (out: unknown): ServerAnswer => (typeof (out as ServerAnswer | null)?.ok === "boolean" ? (out as ServerAnswer) : { ok: false, error: "server" });
+
+async function askFromPage(body: Question, fetcher: typeof fetch): Promise<ServerAnswer | "offline"> {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 20000);
   try {
@@ -128,8 +153,7 @@ export async function askServer(body: { key: string; machine: string; check?: bo
       body: JSON.stringify(body),
       signal: ctrl.signal,
     });
-    const out = (await r.json()) as ServerAnswer;
-    return typeof out?.ok === "boolean" ? out : { ok: false, error: "server" };
+    return answerOf(await r.json());
   } catch {
     return "offline";
   } finally {
