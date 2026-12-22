@@ -1,6 +1,6 @@
 "use client";
 // The body's side window: the view (see-through, half open, one system alone), the organs to look at closely, the systems
-// shown.
+// shown. The scans' credit line (CC BY 4.0) ships with the app in public/models/body/CREDITS.txt and the model file.
 
 import type { ReactNode } from "react";
 import type { Tx } from "../core/lesson";
@@ -10,8 +10,6 @@ import { type Organ, ORGANS } from "../lessons/self/timing";
 import { body, type BodyView, type System, SYSTEM_NAMES, useBody, VIEW_NAMES } from "./state";
 
 export const HUMAN_TITLE: Tx = { en: "The body", fr: "L'organisme", ar: "العضوية" };
-/** asked for by the licence of the scans (CC BY 4.0); kept as written, in every language */
-const CREDIT = "BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International · lungs, tonsils: HuBMAP, CC BY 4.0 (adapted)";
 const WHOLE: Tx = { en: "Whole body", fr: "Corps entier", ar: "الجسم كاملا" };
 const ORGAN_NAMES: Record<Organ, Tx> = {
   bonemarrow: { en: "Bone marrow", fr: "Moelle osseuse", ar: "نقي العظام" },
@@ -58,9 +56,6 @@ export function HumanPanel() {
           </label>
         ))}
       </div>
-      <p className="text-[9.5px] leading-snug text-(--b-faint)" dir="ltr" data-testid="bio-body-credit">
-        {CREDIT}
-      </p>
     </div>
   );
 }
