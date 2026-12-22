@@ -1,7 +1,7 @@
 // Lesson: self and non-self (3AS sciences expérimentales, domain I, unit «دور البروتينات في الدفاع عن الذات», lesson 1).
 // Words follow the program: الذات، اللاذات، الطعم، الرفض، اللمفاويات، البلعميات الكبيرة، نقي العظام، الغدة السعترية.
 
-import type { ElementDef, Lesson, Tx } from "../../core/lesson";
+import type { ElementDef, Lesson, Tx, Vec3 } from "../../core/lesson";
 import { B_COLOR, MACRO_COLOR, RBC_COLOR, T_COLOR } from "../immunity/cells";
 import { AgglutScene } from "./agglut";
 import { BloodScene } from "./blood";
@@ -26,6 +26,8 @@ import { CELLS, DROP, FLUO_COLOR, FluoFieldScene, GLASS_COLOR, LabelBenchScene, 
 import { CellScene, INTO, NUCLEUS_COLOR } from "./membraneCell";
 import { CARBON_COLOR, DOUBLE_COLOR, GLYCEROL_COLOR, LipidScene } from "./lipid";
 import * as MA from "./membraneArt";
+import { HUMAN_TITLE, HumanPanel } from "../../human/HumanPanel";
+import { HOME } from "../../human/looks";
 import { BODY_COLOR, BodyScene, ORGAN_COLOR } from "./body";
 import { GRAFTS_TITLE, GraftPanel, graftsOut } from "./graftPanel";
 import { GraftsScene, STEEL, STRAIN_COLOR, SUTURE_COLOR } from "./grafts";
@@ -591,6 +593,9 @@ const els: ElementDef[] = [
   ),
 ];
 
+/** where the levels in the blood and the tissues sit in the body (metres from its middle) */
+const CHEST: Vec3 = [0, 0.35, 0.05];
+
 export const selfNonSelf: Lesson = {
   id: "self",
   title: { en: "Self and non-self", fr: "Le soi et le non-soi", ar: "الذات واللاذات" },
@@ -602,9 +607,9 @@ export const selfNonSelf: Lesson = {
     body: {
       id: "body",
       name: { en: "The body's defence", fr: "La défense de l'organisme", ar: "دفاع العضوية" },
-      unit: 0,
-      camera: { position: [0, 2, 78], target: [0, 1.5, 0], min: 10, max: 160 },
-      anchors: { blood: [0, 4, 2], mice: [0, 0, 0], cell: [0, 4, 2], labelbench: [0, 0, 0], ghosts: [0, 4, 2], fusionfield: [0, 4, 2], glycolab: [0, 0, 0], markers: [0, 4, 2], family: [0, 0, 0], groups: [0, 4, 2], card: [0, 0, 0], transfusion: [0, 4, 2] },
+      unit: 1,
+      camera: { ...HOME, min: 0.12, max: 9 },
+      anchors: { blood: CHEST, mice: [0, 0, 0], cell: CHEST, labelbench: [0, 0, 0], ghosts: CHEST, fusionfield: CHEST, glycolab: [0, 0, 0], markers: CHEST, family: [0, 0, 0], groups: CHEST, card: [0, 0, 0], transfusion: CHEST },
       Scene: BodyScene,
     },
     blood: {
@@ -845,6 +850,7 @@ export const selfNonSelf: Lesson = {
   elements: Object.fromEntries(els.map((e) => [e.id, e])),
   phaseLevel: PHASE_LEVEL,
   panels: [
+    { id: "human", name: HUMAN_TITLE, icon: "body", width: 288, levels: ["body"], Panel: HumanPanel },
     { id: "grafts", name: GRAFTS_TITLE, icon: "chart", levels: ["mice"], Panel: GraftPanel, from: span("grafts").start, table: graftsOut },
     { id: "alleles", name: ALLELES_TITLE, icon: "chart", levels: ["alleles"], Panel: AllelesPanel, from: span("alleles").start, table: allelesOut },
     { id: "family", name: FAMILY_TITLE, icon: "chart", levels: ["family"], Panel: FamilyPanel, from: span("family").start, table: familyOut },

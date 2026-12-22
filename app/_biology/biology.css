@@ -46,6 +46,25 @@
   outline-offset: 2px;
 }
 
+/* a level on its way */
+.bio-ring {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 28px;
+  height: 28px;
+  border: 2.5px solid var(--b-track);
+  border-top-color: var(--b-ink-2);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: bio-ring 0.9s linear infinite;
+}
+@keyframes bio-ring {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
 /* the phase title changing */
 .bio-phase {
   animation: bio-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);

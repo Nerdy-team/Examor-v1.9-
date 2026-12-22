@@ -15,7 +15,13 @@ const reg: { canvas: HTMLCanvasElement | null; camera: THREE.Camera | null; gl: 
   scene: null,
 };
 
+/** a level that draws itself: its canvas, and its picture on white (no filter: it knows how to look on paper) */
+let own: { canvas: HTMLCanvasElement; paper: () => void } | null = null;
+
 export const photoView = {
+  own(o: typeof own) {
+    own = o;
+  },
   register(canvas: HTMLCanvasElement, camera: THREE.Camera, gl?: THREE.WebGLRenderer, scene?: THREE.Scene) {
     reg.canvas = canvas;
     reg.camera = camera;
@@ -69,6 +75,8 @@ export interface LabelReg {
   id: string;
   /** the label's sprite: its place is the point named */
   obj: THREE.Object3D;
+  /** its name stands beside it, this far (px on screen; to the left if negative), not above it */
+  beside?: number;
 }
 const labels = new Set<LabelReg>();
 export const photoLabels = {
@@ -155,7 +163,7 @@ export async function capture(mode: LabelMode, nameOf: (id: string) => string, r
   setTaking(true);
   try {
     await frames(3);
-    const src = reg.canvas;
+    const src = own?.canvas ?? reg.canvas;
     const W = src.width;
     const H = src.height;
     const k = W / Math.max(1, src.clientWidth);
@@ -166,14 +174,15 @@ export async function capture(mode: LabelMode, nameOf: (id: string) => string, r
     g.fillStyle = "#000000";
     g.fillRect(0, 0, W, H);
     // the scene without its words, through the filter; then the words alone, as ink, on top
-    const { gl, scene } = reg;
+    const { gl, scene } = own ? { gl: null, scene: null } : reg;
     const words = gl && scene ? wordsIn(scene) : [];
     if (gl && scene && words.length) {
       for (const w of words) w.visible = false;
       gl.render(scene, reg.camera);
     }
+    own?.paper();
     g.drawImage(src, 0, 0);
-    g.putImageData(textbook(g.getImageData(0, 0, W, H)), 0, 0);
+    if (!own) g.putImageData(textbook(g.getImageData(0, 0, W, H)), 0, 0);
     if (gl && scene && words.length) {
       const cam = reg.camera;
       const mask = cam.layers.mask;
@@ -233,7 +242,7 @@ export async function capture(mode: LabelMode, nameOf: (id: string) => string, r
             .map((l) => {
               const v = l.obj.getWorldPosition(new THREE.Vector3()).project(cam);
               const a = { x: ((v.x + 1) / 2) * W, y: ((1 - v.y) / 2) * H };
-              return { text: nameOf(l.id), a, b: { x: a.x, y: a.y - 30 * k }, behind: v.z > 1 };
+              return { text: nameOf(l.id), a, b: l.beside ? { x: a.x + l.beside * k, y: a.y } : { x: a.x, y: a.y - 30 * k }, beside: l.beside ?? 0, behind: v.z > 1 };
             })
             .filter((l) => !l.behind && l.a.x >= 0 && l.a.x <= W && l.a.y >= 0 && l.a.y <= H)
             .sort((p, q) => p.b.y - q.b.y || p.b.x - q.b.x);
@@ -245,7 +254,7 @@ export async function capture(mode: LabelMode, nameOf: (id: string) => string, r
       const tw = g.measureText(text).width;
       const w = mode === "numbers" ? Math.max(22 * k, tw + 12 * k) : tw + 20 * k;
       const h = 22 * k;
-      return { ...l, text, w, h, x: l.b.x - w / 2, y: l.b.y - h / 2 };
+      return { ...l, text, w, h, x: l.beside ? (l.beside < 0 ? l.b.x - w : l.b.x) : l.b.x - w / 2, y: l.b.y - h / 2 };
     });
     for (const t of tags) {
       x0 = Math.min(x0, t.x);
@@ -259,7 +268,7 @@ export async function capture(mode: LabelMode, nameOf: (id: string) => string, r
       g.lineWidth = 1.4 * k;
       g.beginPath();
       g.moveTo(t.a.x, t.a.y);
-      g.lineTo(t.b.x, t.b.y + t.h / 2);
+      g.lineTo(t.b.x, t.beside ? t.b.y : t.b.y + t.h / 2);
       g.stroke();
       g.fillStyle = "#1d1d1f";
       g.beginPath();

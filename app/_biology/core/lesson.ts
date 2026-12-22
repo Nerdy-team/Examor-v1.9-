@@ -90,7 +90,9 @@ export interface Lesson {
   panels?: {
     id: string;
     name: Tx;
-    icon: "chart" | "calc" | "ph" | "bench";
+    icon: "chart" | "calc" | "ph" | "bench" | "body";
+    /** narrower than usual (px; 360) */
+    width?: number;
     levels: string[];
     Panel: ComponentType;
     from?: number;

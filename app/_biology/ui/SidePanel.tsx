@@ -3,7 +3,7 @@
 // moment of the lesson on: each scrolls when the screen is short, folds to its title, and closes (its switch in the top
 // bar opens it again).
 
-import { BarChart3, Calculator, ChevronDown, Droplets, SlidersHorizontal, X } from "lucide-react";
+import { BarChart3, Calculator, ChevronDown, Droplets, PersonStanding, SlidersHorizontal, X } from "lucide-react";
 import { useState } from "react";
 import { useAfter } from "../core/clock";
 import type { Lesson } from "../core/lesson";
@@ -14,7 +14,7 @@ import { AddTable } from "./AddTable";
 
 type PanelDef = NonNullable<Lesson["panels"]>[number];
 
-export const PANEL_ICON = { chart: BarChart3, calc: Calculator, ph: Droplets, bench: SlidersHorizontal } as const;
+export const PANEL_ICON = { chart: BarChart3, calc: Calculator, ph: Droplets, bench: SlidersHorizontal, body: PersonStanding } as const;
 
 /** whether a window of the lesson can be shown now (its level, its moment) */
 export function usePanelHere(p: PanelDef): boolean {
@@ -44,7 +44,8 @@ function SidePanel({ p }: { p: PanelDef }) {
   const Icon = PANEL_ICON[p.icon];
   return (
     <section
-      className="bio-card bio-glass pointer-events-auto flex max-h-full min-h-0 w-[360px] shrink flex-col overflow-hidden rounded-2xl"
+      className="bio-card bio-glass pointer-events-auto flex max-h-full min-h-0 shrink flex-col overflow-hidden rounded-2xl"
+      style={{ width: p.width ?? 360 }}
       aria-label={tx(p.name, lang)}
       data-testid={`bio-panel-${p.id}`}
     >

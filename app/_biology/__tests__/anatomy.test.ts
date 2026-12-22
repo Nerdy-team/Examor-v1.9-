@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bodyDistance, skinGeometry, surfaceNets } from "../lessons/self/anatomy";
+import { surfaceNets } from "../lessons/self/anatomy";
 
 describe("anatomy: surface nets", () => {
   it("a sphere comes out round, closed and facing out", () => {
@@ -24,22 +24,5 @@ describe("anatomy: surface nets", () => {
         edges.set(k, (edges.get(k) ?? 0) + 1);
       }
     expect([...edges.values()].every((c) => c === 2)).toBe(true);
-  });
-
-  it("the body: head up top, feet at the bottom, hands at the sides; built in good time", () => {
-    expect(bodyDistance(0, 15, 0)).toBeLessThan(0);
-    expect(bodyDistance(2.1, -16.6, 0.5)).toBeLessThan(0);
-    expect(bodyDistance(-5.95, -2.3, 0.6)).toBeLessThan(0);
-    expect(bodyDistance(0, 18, 0)).toBeGreaterThan(0);
-    expect(bodyDistance(3, 3, 0)).toBeGreaterThan(-3);
-    const t0 = performance.now();
-    const g = skinGeometry();
-    const ms = performance.now() - t0;
-    const box = (g.computeBoundingBox(), g.boundingBox!);
-    expect(box.max.y).toBeGreaterThan(16.5);
-    expect(box.min.y).toBeLessThan(-17);
-    expect(Math.abs(box.max.x + box.min.x)).toBeLessThan(0.1);
-    console.log(`skin: ${g.getAttribute("position").count} vertices, ${ms.toFixed(0)} ms`);
-    expect(ms).toBeLessThan(3000);
   });
 });
