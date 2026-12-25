@@ -4,7 +4,7 @@ import { LICENCE_STRINGS } from "../strings";
 
 const status = (state: LicenceStatus["state"], daysLeft: number | null = null, offlineLeft: number | null = 25): LicenceStatus => ({
   state,
-  machine: "3AMR-0EYW",
+  machine: "3AMR-0EYW-4T8N-2VZC",
   name: "Test",
   issued: 20809,
   expires: 21174,
@@ -18,9 +18,15 @@ const status = (state: LicenceStatus["state"], daysLeft: number | null = null, o
 });
 
 describe("licence modes", () => {
-  it("is open outside the desktop app, whatever the status", () => {
+  it("is open on the dev server in a browser, whatever the status", () => {
     expect(modeOf(null, false)).toBe("open");
     expect(modeOf(status("expired", -40), false)).toBe("open");
+  });
+  it("a built app stays closed in a browser", () => {
+    expect(modeOf(null, false, false)).toBe("locked");
+    expect(modeOf(status("active", 100), false, false)).toBe("locked");
+    // the desktop app itself is not concerned
+    expect(modeOf(status("active", 100), true, false)).toBe("full");
   });
   it("waits for the status, then locks without a working key", () => {
     expect(modeOf(null, true)).toBe("checking");

@@ -65,8 +65,9 @@
 const EPOCH_DAY = 20454; // 2026-01-01
 const GRACE_DAYS = 14;
 const KEY_VERSION = 2;
-const PROOF_VERSION = 1;
-const REFUSAL_VERSION = 2;
+const PROOF_VERSION = 3;
+const REFUSAL_VERSION = 4;
+const MACHINE_BYTES = 10;
 const REASONS = { freed: 1, moved: 2, blocked: 3 };
 const PREFIX = "NERDY-";
 const ADMIN_CONTEXT = "nerdy-admin-v1:";
@@ -111,21 +112,21 @@ function encodeMachine(bytes) {
   let n = 0n;
   for (const b of bytes) n = (n << 8n) | BigInt(b);
   let s = "";
-  for (let i = 7; i >= 0; i--) s += B32[Number((n >> BigInt(i * 5)) & 31n)];
-  return `${s.slice(0, 4)}-${s.slice(4)}`;
+  for (let i = 15; i >= 0; i--) s += B32[Number((n >> BigInt(i * 5)) & 31n)];
+  return s.match(/.{4}/g).join("-");
 }
 function decodeMachine(text) {
   if (typeof text !== "string") return null;
   const s = text.toUpperCase().replace(/[\s-]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
-  if (s.length !== 8) return null;
+  if (s.length !== 16) return null;
   let n = 0n;
   for (const c of s) {
     const v = B32.indexOf(c);
     if (v < 0) return null;
     n = (n << 5n) | BigInt(v);
   }
-  const out = new Uint8Array(5);
-  for (let i = 4; i >= 0; i--) {
+  const out = new Uint8Array(MACHINE_BYTES);
+  for (let i = MACHINE_BYTES - 1; i >= 0; i--) {
     out[i] = Number(n & 255n);
     n >>= 8n;
   }
@@ -167,11 +168,11 @@ async function readKey(text, master) {
 }
 
 async function makeProof(id, machine, checked, proofKey) {
-  const p = new Uint8Array(16);
+  const p = new Uint8Array(21);
   p[0] = PROOF_VERSION;
   p.set(fromHex(id), 1);
   p.set(machine, 9);
-  new DataView(p.buffer).setUint16(14, checked);
+  new DataView(p.buffer).setUint16(19, checked);
   const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, proofKey, p));
   const out = new Uint8Array(p.length + sig.length);
   out.set(p);
@@ -182,12 +183,12 @@ async function makeProof(id, machine, checked, proofKey) {
 /** a check refused, signed with the nonce the app sent (none without a nonce: the app then keeps its licence) */
 async function refusal(id, machine, reason, nonce, proofKey) {
   if (!nonce) return undefined;
-  const p = new Uint8Array(31);
+  const p = new Uint8Array(36);
   p[0] = REFUSAL_VERSION;
   p.set(fromHex(id), 1);
   p.set(machine, 9);
-  p[14] = REASONS[reason];
-  p.set(nonce, 15);
+  p[19] = REASONS[reason];
+  p.set(nonce, 20);
   const sig = new Uint8Array(await crypto.subtle.sign({ name: "Ed25519" }, proofKey, p));
   const out = new Uint8Array(p.length + sig.length);
   out.set(p);

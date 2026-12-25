@@ -76,9 +76,9 @@ try {
   await bp.click("#rows tr.row:has-text('Karim Haddad')");
   await bp.waitForSelector("tr.more");
   t.ok((await bp.textContent("tr.more")).includes(" on "), "B sees which computer made it");
-  t.ok((await post(server.url + "/v1/activate", { key: keyA, machine: "H15D-YA1E" })).ok, "(the teacher activates A's key)");
+  t.ok((await post(server.url + "/v1/activate", { key: keyA, machine: "H15D-YA1E-7K2M-9QXR" })).ok, "(the teacher activates A's key)");
   await refresh(bp);
-  t.ok((await bp.textContent("#rows tr.row:has-text('Karim Haddad') td.state")).includes("H15D-YA1E"), "B sees it activated");
+  t.ok((await bp.textContent("#rows tr.row:has-text('Karim Haddad') td.state")).includes("H15D-YA1E-7K2M-9QXR"), "B sees it activated");
 
   // B offline: the line waits, then is shared
   server.stop();
@@ -129,14 +129,14 @@ try {
   await refresh(bp);
   t.ok(!(await rows(bp)).some((r) => r.includes("Karim Haddad")), "deleted on A: gone from B's Teachers");
   t.ok((await bp.textContent("#binRows")).includes("Karim Haddad"), "deleted on A: in B's Bin");
-  t.ok((await post(server.url + "/v1/activate", { key: keyA, machine: "H15D-YA1E", check: true })).error === "blocked", "deleted on A: the teacher's key is refused");
+  t.ok((await post(server.url + "/v1/activate", { key: keyA, machine: "H15D-YA1E-7K2M-9QXR", check: true })).error === "blocked", "deleted on A: the teacher's key is refused");
   await bp.click("[data-tab=bin]");
   await bp.click("#binRows tr:has-text('Karim Haddad') >> text=Restore");
   await bp.waitForFunction(() => !document.querySelector("#binRows tr"));
   await settled(bp);
   await refresh(a);
   t.ok((await rows(a)).some((r) => r.includes("Karim Haddad")), "restored on B: back in A's Teachers");
-  t.ok((await post(server.url + "/v1/activate", { key: keyA, machine: "H15D-YA1E", check: true })).ok, "restored on B: the key works again");
+  t.ok((await post(server.url + "/v1/activate", { key: keyA, machine: "H15D-YA1E-7K2M-9QXR", check: true })).ok, "restored on B: the key works again");
   await bp.click("[data-tab=sold]");
   await binDelete(a, "Karim Haddad");
   await a.click("[data-tab=bin]");

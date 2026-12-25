@@ -79,8 +79,11 @@ fn test_machine() -> Option<String> {
 
 const PREFIX: &str = "NERDY-";
 const VERSION: u8 = 2;
-const PROOF_VERSION: u8 = 1;
-const REFUSAL_VERSION: u8 = 2;
+const PROOF_VERSION: u8 = 3;
+const REFUSAL_VERSION: u8 = 4;
+/// a computer's code: 10 bytes (scripts/licence/format.mjs says why not fewer)
+const MACHINE_BYTES: usize = 10;
+pub type Machine = [u8; MACHINE_BYTES];
 const REASONS: [&str; 3] = ["freed", "moved", "blocked"];
 /// a clock this many days behind the latest day seen is still taken (a clock a little off around midnight)
 pub const CLOCK_SLACK_DAYS: i64 = 1;
@@ -142,7 +145,7 @@ pub fn read_key(text: &str, public: &[u8; 32]) -> Result<Licence, KeyError> {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Proof {
     pub id: [u8; 8],
-    pub machine: [u8; 5],
+    pub machine: Machine,
     /// the day the server checked (licence days)
     pub checked: i64,
 }
@@ -150,24 +153,24 @@ pub struct Proof {
 /// Reads a proof from the activation server; None if it is not one, or not signed by the server.
 pub fn read_proof(text: &str, server: &[u8; 32]) -> Option<Proof> {
     let bytes = URL_SAFE_NO_PAD.decode(text.trim().trim_end_matches('=')).ok()?;
-    if bytes.len() != 16 + 64 || bytes[0] != PROOF_VERSION {
+    if bytes.len() != 21 + 64 || bytes[0] != PROOF_VERSION {
         return None;
     }
-    let (payload, sig) = bytes.split_at(16);
+    let (payload, sig) = bytes.split_at(21);
     if !verify(server, payload, sig) {
         return None;
     }
     let mut id = [0u8; 8];
     id.copy_from_slice(&payload[1..9]);
-    let mut machine = [0u8; 5];
-    machine.copy_from_slice(&payload[9..14]);
-    Some(Proof { id, machine, checked: u16::from_be_bytes([payload[14], payload[15]]) as i64 })
+    let mut machine = [0u8; MACHINE_BYTES];
+    machine.copy_from_slice(&payload[9..19]);
+    Some(Proof { id, machine, checked: u16::from_be_bytes([payload[19], payload[20]]) as i64 })
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Refusal {
     pub id: [u8; 8],
-    pub machine: [u8; 5],
+    pub machine: Machine,
     pub reason: &'static str,
     pub nonce: [u8; 16],
 }
@@ -175,20 +178,20 @@ pub struct Refusal {
 /// Reads a refusal from the activation server; None if it is not one, or not signed by the server.
 pub fn read_refusal(text: &str, server: &[u8; 32]) -> Option<Refusal> {
     let bytes = URL_SAFE_NO_PAD.decode(text.trim().trim_end_matches('=')).ok()?;
-    if bytes.len() != 31 + 64 || bytes[0] != REFUSAL_VERSION {
+    if bytes.len() != 36 + 64 || bytes[0] != REFUSAL_VERSION {
         return None;
     }
-    let (payload, sig) = bytes.split_at(31);
+    let (payload, sig) = bytes.split_at(36);
     if !verify(server, payload, sig) {
         return None;
     }
-    let reason = *REASONS.get((payload[14] as usize).checked_sub(1)?)?;
+    let reason = *REASONS.get((payload[19] as usize).checked_sub(1)?)?;
     let mut id = [0u8; 8];
     id.copy_from_slice(&payload[1..9]);
-    let mut machine = [0u8; 5];
-    machine.copy_from_slice(&payload[9..14]);
+    let mut machine = [0u8; MACHINE_BYTES];
+    machine.copy_from_slice(&payload[9..19]);
     let mut nonce = [0u8; 16];
-    nonce.copy_from_slice(&payload[15..31]);
+    nonce.copy_from_slice(&payload[20..36]);
     Some(Refusal { id, machine, reason, nonce })
 }
 
@@ -205,25 +208,25 @@ fn nonce_bytes(hex: &str) -> Option<[u8; 16]> {
 }
 
 /// The reason of a refusal, if the server signed it for this key, this computer and this nonce (and this reason).
-pub fn refusal_fits(key: &str, refusal: &str, reason: &str, nonce: &str, machine: &[u8; 5], master: &[u8; 32], server: &[u8; 32]) -> Option<&'static str> {
+pub fn refusal_fits(key: &str, refusal: &str, reason: &str, nonce: &str, machine: &Machine, master: &[u8; 32], server: &[u8; 32]) -> Option<&'static str> {
     let l = read_key(key, master).ok()?;
     let nonce = nonce_bytes(nonce)?;
     read_refusal(refusal, server).filter(|r| r.id == l.id && &r.machine == machine && r.nonce == nonce && r.reason == reason).map(|r| r.reason)
 }
 
-/// The computer's 5 bytes, from its MachineGuid (or another id of the system).
-pub fn machine_bytes(id: &str) -> [u8; 5] {
-    let hash = Sha256::digest(format!("nerdy-machine-v1:{}", id.trim().to_lowercase()).as_bytes());
-    let mut out = [0u8; 5];
-    out.copy_from_slice(&hash[..5]);
+/// The computer's 10 bytes, from its MachineGuid (or another id of the system).
+pub fn machine_bytes(id: &str) -> Machine {
+    let hash = Sha256::digest(format!("nerdy-machine-v2:{}", id.trim().to_lowercase()).as_bytes());
+    let mut out = [0u8; MACHINE_BYTES];
+    out.copy_from_slice(&hash[..MACHINE_BYTES]);
     out
 }
 
-/// "XXXX-XXXX": sent to the server, shown to the teacher and in the seller's key maker
-pub fn machine_code(bytes: &[u8; 5]) -> String {
-    let n = bytes.iter().fold(0u64, |n, b| (n << 8) | *b as u64);
-    let s: String = (0..8).rev().map(|i| B32[((n >> (i * 5)) & 31) as usize] as char).collect();
-    format!("{}-{}", &s[..4], &s[4..])
+/// "XXXX-XXXX-XXXX-XXXX": sent to the server, shown to the teacher and in the seller's key maker
+pub fn machine_code(bytes: &Machine) -> String {
+    let n = bytes.iter().fold(0u128, |n, b| (n << 8) | *b as u128);
+    let s: String = (0..16).rev().map(|i| B32[((n >> (i * 5)) & 31) as usize] as char).collect();
+    format!("{}-{}-{}-{}", &s[..4], &s[4..8], &s[8..12], &s[12..])
 }
 
 #[cfg(windows)]
@@ -306,7 +309,7 @@ fn firmware_id() -> Option<String> {
 /// This computer: its Windows MachineGuid (a registry value: copied easily) together with the firmware's system UUID
 /// (on the motherboard: not copied by copying files or registry values), so one key's files and registry copied to
 /// another computer do not make the same code.
-fn this_machine() -> [u8; 5] {
+fn this_machine() -> Machine {
     if let Some(name) = test_machine() {
         return machine_bytes(&format!("test-computer:{name}"));
     }
@@ -346,7 +349,7 @@ pub struct Status {
 }
 
 /// The state of a key and its proof on a computer on a day (`today` in licence days).
-pub fn status_of(key: Option<&str>, proof: Option<&str>, machine: &[u8; 5], today: i64, master: &[u8; 32], server: &[u8; 32]) -> Status {
+pub fn status_of(key: Option<&str>, proof: Option<&str>, machine: &Machine, today: i64, master: &[u8; 32], server: &[u8; 32]) -> Status {
     let mut s = Status {
         state: "none",
         machine: machine_code(machine),
@@ -433,7 +436,7 @@ pub fn with_clock(mut s: Status, clock: Clock) -> Status {
 // program: it stops the file being edited by hand.
 const SEEN_SECRET: &[u8] = b"nerdy-seen-v1:9f3c1e7a52b84d06a1c7e2f5d8b3906e";
 
-fn seen_mark(day: i64, machine: &[u8; 5]) -> String {
+fn seen_mark(day: i64, machine: &Machine) -> String {
     let mut h = Sha256::new();
     h.update(SEEN_SECRET);
     h.update(machine);
@@ -441,12 +444,12 @@ fn seen_mark(day: i64, machine: &[u8; 5]) -> String {
     h.finalize()[..8].iter().map(|b| format!("{b:02x}")).collect()
 }
 
-pub fn seen_text(day: i64, machine: &[u8; 5]) -> String {
+pub fn seen_text(day: i64, machine: &Machine) -> String {
     format!("{day}.{}", seen_mark(day, machine))
 }
 
 /// the day kept in licence.seen, if its mark is right for this computer
-pub fn read_seen(text: &str, machine: &[u8; 5]) -> Option<i64> {
+pub fn read_seen(text: &str, machine: &Machine) -> Option<i64> {
     let (day, mark) = text.trim().split_once('.')?;
     let day: i64 = day.parse().ok()?;
     (mark == seen_mark(day, machine)).then_some(day)
@@ -470,7 +473,7 @@ fn folder(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 
 /// today, never earlier than a day the app has already seen, and what the clock looks like. A missing or changed
 /// licence.seen is left as it is (only a proof from the server writes it again).
-fn today(dir: &PathBuf, machine: &[u8; 5]) -> (i64, Clock) {
+fn today(dir: &PathBuf, machine: &Machine) -> (i64, Clock) {
     let seen_file = dir.join("licence.seen");
     let seen = fs::read_to_string(&seen_file).ok().and_then(|s| read_seen(&s, machine));
     let now = real_today();
@@ -529,7 +532,7 @@ pub fn licence_prepare(key: String) -> Prepared {
 }
 
 /// Whether a proof from the server belongs to this key and this computer.
-pub fn proof_fits(key: &str, proof: &str, machine: &[u8; 5], master: &[u8; 32], server: &[u8; 32]) -> Option<Proof> {
+pub fn proof_fits(key: &str, proof: &str, machine: &Machine, master: &[u8; 32], server: &[u8; 32]) -> Option<Proof> {
     let l = read_key(key, master).ok()?;
     read_proof(proof, server).filter(|p| p.id == l.id && &p.machine == machine)
 }
@@ -605,25 +608,25 @@ mod tests {
 
     // made with scripts/licence/format.mjs + signer.mjs from THROWAWAY key pairs (not the real ones)
     const TEST_MASTER: [u8; 32] = [
-        0x19, 0xff, 0x4f, 0xf9, 0x77, 0xff, 0xd0, 0x43, 0xe0, 0x37, 0x63, 0x08, 0x73, 0x07, 0xb4, 0x28, 0x80, 0xc6, 0xb0,
-        0xe6, 0xc9, 0x5a, 0x1a, 0xb8, 0xfa, 0x27, 0x42, 0xf7, 0x04, 0x34, 0x7f, 0x96,
+        0x7b, 0xf2, 0x52, 0xf2, 0xa6, 0x66, 0x36, 0x2b, 0x64, 0xbf, 0xb4, 0xa0, 0xd1, 0xbf, 0xd0, 0x86, 0x41, 0x88, 0xee,
+        0x62, 0x7d, 0xe8, 0x8c, 0xcc, 0xeb, 0xf2, 0x54, 0x92, 0x89, 0x51, 0x6d, 0x24,
     ];
     const TEST_SERVER: [u8; 32] = [
-        0x30, 0x69, 0xb5, 0x87, 0x44, 0x2b, 0xfc, 0xb6, 0x7a, 0x2e, 0x5e, 0xf3, 0xae, 0x4d, 0xe3, 0x0e, 0x5d, 0x8e, 0x1d,
-        0xa3, 0xf9, 0x3a, 0x44, 0xd6, 0xd0, 0x78, 0xd7, 0x32, 0x1c, 0x5c, 0xae, 0xe8,
+        0x1d, 0xc2, 0x65, 0xe8, 0x6a, 0xf8, 0x9d, 0xd3, 0xc5, 0x1a, 0xbd, 0xfb, 0x88, 0x1f, 0x0f, 0x23, 0x3d, 0x38, 0xa7,
+        0x2a, 0xea, 0x15, 0xa4, 0xe7, 0x56, 0x4c, 0x7f, 0xef, 0x79, 0x89, 0x67, 0x2f,
     ];
-    const GOOD: &str = "NERDY-AgEjRWeJq83vAWMC0BTYo9it2YXYryDYqNmGINi52YTZikUA56rVJaNnDSu_WQ2QRholGC-Wye7F2sf84PVcBeltBTGJV24K2QLNXyAArJrhCBYwDMGpyiDKH49WMP75JAs";
-    const TAMPERED: &str = "NERDY-AgEjRWeJq83vAWMC0BTYo9itAYXYryDYqNmGINi52YTZikUA56rVJaNnDSu_WQ2QRholGC-Wye7F2sf84PVcBeltBTGJV24K2QLNXyAArJrhCBYwDMGpyiDKH49WMP75JAs";
-    const PROOF: &str = "AQEjRWeJq83vGqmAO9wBY-k9Vi0As1dlPUhigDXpO9q2MYi2wjXFZ_4nN8HwZkHUzFnPHjEeCKo3qVt2tbthK9YMOxFW0kSwwC8YvN7Kkg0"; // checked 2026-12-22
-    const PROOF_OTHER_MACHINE: &str = "AQEjRWeJq83viErfKC4BY8XPB4ORk9c6UrZSrOKmvpQN5PQ8xbdxBRbh7NaFb9lOROYq6aw_MqN-FE7MtOt6YplpO-Ql9RB1p-w8UogB1Qs";
-    const PROOF_OTHER_KEY: &str = "Af7cuph2VDIQGqmAO9wBY53HqNCfAYRWlcAlow943K9-1y2ynWyFan7iVy9yi6gnGNiDPWk2VcHrPsssTs6-QRA7hYXSIkbRQrra6l0y0wY";
-    const PROOF_BY_MASTER: &str = "AQEjRWeJq83vGqmAO9wBY4WTNj3jaGyWz7-gIThxjiGJYVhj8KnYaQNXetEjgPedLYBZTD_dadnJ72Xv3I90I0fy_nxRgz9Q4Syu-Q5CrgI";
+    const GOOD: &str = "NERDY-AgEjRWeJq83vAWMC0BTYo9it2YXYryDYqNmGINi52YTZisWSIGzsRn-ddjtRg7u39HpixfqPidi85sIrsaNcNU75hCaWy56I16x-o2uIBgvJrkGJrwTLrpBUSgOtjLq-ngU";
+    const TAMPERED: &str = "NERDY-AgEjRWeJq83vAWMC0RTYo9it2YXYryDYqNmGINi52YTZisWSIGzsRn-ddjtRg7u39HpixfqPidi85sIrsaNcNU75hCaWy56I16x-o2uIBgvJrkGJrwTLrpBUSgOtjLq-ngU";
+    const PROOF: &str = "AwEjRWeJq83vZFdTlsiW8j_mGAFjF8tMQefu2GYrrkLJjYmYMaQukAeJGfpWCkFFzeHBMKfEY-keu-J82DjrCW6KXm0KVK-gRb8juqYzKeul9gjkCg"; // checked 2026-12-22
+    const PROOF_OTHER_MACHINE: &str = "AwEjRWeJq83vF4J6L4RU3Kyi3QFj6iStQEdhRkI7gWi5vo5uTzAzZB7MvFqegUh8pFM81z7hQDknq4Mgj_eFxsZHMD25m1ve2mqqoq4k4oEvX_TeDA";
+    const PROOF_OTHER_KEY: &str = "A_7cuph2VDIQZFdTlsiW8j_mGAFjCfGAeSZWYgM0Hs5F5BopqkNzA1XxwjfVSeNoNd1XgW3enAZHxkIl05HNJCExwZWxxQQDkLGsd8MBYcKrBGlPDg";
+    const PROOF_BY_MASTER: &str = "AwEjRWeJq83vZFdTlsiW8j_mGAFjGvMzZGH5yU7goAFcU8HXJADdwy2FZ7TS_8uVxgIbFYfyRIhCNWZwtIyQj2Jy8hch08w9Z4Ob_QxkFZsCfdd9Bg";
     const GUID: &str = "3F2504E0-4F89-11D3-9A0C-0305E82C3301";
-    const MACHINE_CODE: &str = "3AMR-0EYW";
+    const MACHINE_CODE: &str = "CHBN-75P8-JVS3-ZSGR";
     const ISSUED: i64 = 355; // 2026-12-22, also the proof's day
     const EXPIRES: i64 = 720; // 2027-12-22
 
-    fn m() -> [u8; 5] {
+    fn m() -> Machine {
         machine_bytes(GUID)
     }
     fn st(key: Option<&str>, proof: Option<&str>, day: i64) -> Status {
@@ -717,7 +720,7 @@ mod tests {
     }
 
     // refusals: signed here with a throwaway server key made from a fixed seed
-    fn refusal(signer: &ed25519_dalek::SigningKey, id: [u8; 8], machine: [u8; 5], code: u8, nonce: [u8; 16]) -> String {
+    fn refusal(signer: &ed25519_dalek::SigningKey, id: [u8; 8], machine: Machine, code: u8, nonce: [u8; 16]) -> String {
         use ed25519_dalek::Signer;
         let mut p = vec![REFUSAL_VERSION];
         p.extend_from_slice(&id);
@@ -745,12 +748,12 @@ mod tests {
         // another reason than the one signed, another nonce (an old refusal sent again), another computer, another key
         assert_eq!(fits(&good, "blocked", &hex), None);
         assert_eq!(fits(&good, "freed", &"00".repeat(16)), None);
-        assert_eq!(fits(&refusal(&server, id, [1, 2, 3, 4, 5], 1, nonce), "freed", &hex), None);
+        assert_eq!(fits(&refusal(&server, id, [1; MACHINE_BYTES], 1, nonce), "freed", &hex), None);
         assert_eq!(fits(&refusal(&server, [9; 8], m(), 1, nonce), "freed", &hex), None);
         // not signed by the server: a fake server, the seller's key, a changed one, nonsense
         assert_eq!(fits(&refusal(&fake, id, m(), 1, nonce), "freed", &hex), None);
         let mut bytes = URL_SAFE_NO_PAD.decode(&good).unwrap();
-        bytes[14] = 3;
+        bytes[19] = 3;
         assert_eq!(fits(&URL_SAFE_NO_PAD.encode(&bytes), "blocked", &hex), None);
         assert_eq!(fits(&refusal(&server, id, m(), 0, nonce), "freed", &hex), None);
         assert_eq!(fits(&refusal(&server, id, m(), 4, nonce), "freed", &hex), None);
@@ -785,7 +788,7 @@ mod tests {
         assert_eq!(read_seen(&format!(" {t}\n"), &m()), Some(400));
         let (_, mark) = t.split_once('.').unwrap();
         assert_eq!(read_seen(&format!("355.{mark}"), &m()), None); // the day changed, its mark kept
-        assert_eq!(read_seen(&t, &[1, 2, 3, 4, 5]), None); // copied from another computer
+        assert_eq!(read_seen(&t, &[1; MACHINE_BYTES]), None); // copied from another computer
         assert_eq!(read_seen("400", &m()), None); // the old plain number
         assert_eq!(read_seen("", &m()), None);
         assert_eq!(read_seen("abc.def", &m()), None);

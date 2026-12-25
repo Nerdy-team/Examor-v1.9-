@@ -65,7 +65,7 @@ function build(version, key) {
   execFileSync(process.execPath, [join(REPO, "node_modules/@tauri-apps/cli/tauri.js"), "build", "--bundles", "nsis", "--config", JSON.stringify(config)], {
     cwd: REPO,
     stdio: "inherit",
-    env: { ...process.env, TAURI_SIGNING_PRIVATE_KEY: key ?? "", TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? "" },
+    env: { ...process.env, NEXT_PUBLIC_OPEN_IN_BROWSER: "", TAURI_SIGNING_PRIVATE_KEY: key ?? "", TAURI_SIGNING_PRIVATE_KEY_PASSWORD: process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? "" },
   });
   const name = readdirSync(BUNDLE).find((f) => f === `Nerdy_${version}_x64-setup.exe`);
   if (!name) throw new Error(`no installer Nerdy_${version}_x64-setup.exe in ${BUNDLE}`);

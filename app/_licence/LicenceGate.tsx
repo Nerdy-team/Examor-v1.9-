@@ -29,7 +29,7 @@ import { LICENCE_STRINGS, fill, type LicenceStrings } from "./strings";
 // the exam editor is read-only (useExam asks canEdit()); a floating notice near the end, in the grace days, while read-only
 // and when a check online is due (with "Check now"); the licence window (File → Licence…, or Renew on the notice); the
 // update bar (app/_update/UpdateBar.tsx).
-// In a browser it only passes the page through.
+// On the dev server in a browser it only passes the page through; a built app in a browser shows nothing.
 
 function useLang() {
   const lang = useSyncExternalStore<AppLang>(subscribeAppLang, loadAppLang, () => "en");
@@ -43,7 +43,7 @@ export default function LicenceGate({ children }: { children: ReactNode }) {
 
   if (snap.mode === "open") return <>{children}</>;
   if (snap.mode === "checking") return <div className="h-full bg-canvas" />;
-  if (snap.mode === "locked" && snap.status) return <ActivationScreen status={snap.status} />;
+  if (snap.mode === "locked") return snap.status ? <ActivationScreen status={snap.status} /> : <div className="h-full bg-canvas" />;
   const lab = snap.mode === "read-only" && isLabRoute(path);
   return (
     <>
@@ -70,7 +70,7 @@ function MachineCode({ code, s }: { code: string; s: LicenceStrings }) {
     <div>
       <div className="mb-1.5 text-[12px] font-medium text-muted">{s.machineLabel}</div>
       <div className="flex items-center gap-2 rounded-xl bg-subtle px-3 py-2">
-        <code dir="ltr" data-testid="licence-machine" className="flex-1 select-all font-mono text-[22px] font-semibold tracking-[0.12em] text-ink">
+        <code dir="ltr" data-testid="licence-machine" className="flex-1 select-all font-mono text-[17px] font-semibold tracking-[0.04em] whitespace-nowrap text-ink">
           {code || "—"}
         </code>
         <button type="button" onClick={copy} disabled={!code} className="rounded-lg bg-track px-3 py-1.5 text-[13px] font-medium text-ink hover:bg-track-hover disabled:opacity-40">

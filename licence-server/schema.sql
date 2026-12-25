@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS keys (
   id            TEXT PRIMARY KEY,           -- the key's id (16 hex digits)
   name          TEXT,                       -- the teacher's name, as written in the key
   expires       INTEGER,                    -- the last day (days since 2026-01-01); a renewal raises it
-  machine       TEXT,                       -- the computer it is tied to ("XXXX-XXXX"); NULL = free
+  machine       TEXT,                       -- the computer it is tied to ("XXXX-XXXX-XXXX-XXXX"); NULL = free
   activated_at  TEXT,                       -- when it was tied to that computer
   last_seen     TEXT,                       -- the last activation or check
   blocked       INTEGER NOT NULL DEFAULT 0,

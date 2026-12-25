@@ -13,24 +13,25 @@
 //
 // PROOF (made by the activation server when a key is activated or checked again on a computer)
 // proof text = base64url( payload ‖ signature )
-// payload    = [0]       version, 1
+// payload    = [0]       version, 3
 //              [1..9]    the key's id
-//              [9..14]   the computer: the first 5 bytes of SHA-256("nerdy-machine-v1:" + id, lower case), where id is
+//              [9..19]   the computer: the first 10 bytes of SHA-256("nerdy-machine-v2:" + id, lower case), where id is
 //                        the Windows MachineGuid + "|fw:" + the firmware's system UUID (SMBIOS type 1, 32 hex digits), or
 //                        the MachineGuid alone when the firmware has none (licence.rs this_machine). The server only sees
 //                        the code.
-//              [14..16]  the day the server checked it (the app works offline up to OFFLINE_DAYS after it)
+//              [19..21]  the day the server checked it (the app works offline up to OFFLINE_DAYS after it)
 // signature  = Ed25519 of the payload by the server's own key (its public half is in licence.rs)
 //
-// The computer code the app shows: those 5 bytes in Crockford base32, "XXXX-XXXX".
+// The computer code the app shows: those 10 bytes in Crockford base32, "XXXX-XXXX-XXXX-XXXX". (It was 5 bytes before the
+// launch: short enough to search for a Windows MachineGuid that gives another computer the same code.)
 //
 // REFUSAL (made by the activation server when a re-check finds the key freed, moved to another computer, or blocked)
 // refusal text = base64url( payload ‖ signature )
-// payload      = [0]       version, 2
+// payload      = [0]       version, 4
 //                [1..9]    the key's id
-//                [9..14]   the computer
-//                [14]      why: 1 freed, 2 moved, 3 blocked
-//                [15..31]  the nonce the app sent with that check (16 random bytes): an old refusal cannot be sent again
+//                [9..19]   the computer
+//                [19]      why: 1 freed, 2 moved, 3 blocked
+//                [20..36]  the nonce the app sent with that check (16 random bytes): an old refusal cannot be sent again
 // signature    = Ed25519 of the payload by the server's own key. The app removes its licence only on a refusal that fits
 //                its key, this computer and the nonce it has just sent: anyone else answering (a fake server, a network in
 //                the middle) cannot take a licence away.
@@ -40,8 +41,11 @@
 
 export const PREFIX = "NERDY-";
 export const VERSION = 2;
-export const PROOF_VERSION = 1;
-export const REFUSAL_VERSION = 2;
+// (a proof and a refusal are signed by the same key: their versions never share a number)
+export const PROOF_VERSION = 3;
+export const REFUSAL_VERSION = 4;
+/** the bytes of a computer's code */
+export const MACHINE_BYTES = 10;
 /** a refusal's reason; its code is the place in this list + 1 */
 export const REASONS = ["freed", "moved", "blocked"];
 export const EPOCH_DAY = 20454; // 2026-01-01 as days since 1970-01-01 (UTC)
@@ -51,27 +55,27 @@ export const OFFLINE_DAYS = 30;
 export const ADMIN_CONTEXT = "nerdy-admin-v1:";
 const B32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-/** 5 bytes -> "XXXX-XXXX" */
+/** 10 bytes -> "XXXX-XXXX-XXXX-XXXX" */
 export function encodeMachine(bytes) {
   let n = 0n;
   for (const b of bytes) n = (n << 8n) | BigInt(b);
   let s = "";
-  for (let i = 7; i >= 0; i--) s += B32[Number((n >> BigInt(i * 5)) & 31n)];
-  return `${s.slice(0, 4)}-${s.slice(4)}`;
+  for (let i = 15; i >= 0; i--) s += B32[Number((n >> BigInt(i * 5)) & 31n)];
+  return s.match(/.{4}/g).join("-");
 }
 
-/** "k7q2-9xmd" (any case, dashes and spaces ignored, O read as 0, I and L as 1) -> 5 bytes */
+/** "k7q2-9xmd-..." (any case, dashes and spaces ignored, O read as 0, I and L as 1) -> 10 bytes */
 export function decodeMachine(text) {
   const s = String(text).toUpperCase().replace(/[\s-]/g, "").replace(/O/g, "0").replace(/[IL]/g, "1");
-  if (s.length !== 8) throw new Error(`a computer code has 8 characters, "${text}" has ${s.length}`);
+  if (s.length !== 16) throw new Error(`a computer code has 16 characters, "${text}" has ${s.length}`);
   let n = 0n;
   for (const c of s) {
     const v = B32.indexOf(c);
     if (v < 0) throw new Error(`"${c}" cannot be in a computer code`);
     n = (n << 5n) | BigInt(v);
   }
-  const out = new Uint8Array(5);
-  for (let i = 4; i >= 0; i--) {
+  const out = new Uint8Array(MACHINE_BYTES);
+  for (let i = MACHINE_BYTES - 1; i >= 0; i--) {
     out[i] = Number(n & 255n);
     n >>= 8n;
   }
@@ -133,11 +137,11 @@ export function readKey(text) {
 
 /** the proof's payload bytes */
 export function makeProof({ id, machine, checked }) {
-  const p = Buffer.alloc(16);
+  const p = Buffer.alloc(21);
   p[0] = PROOF_VERSION;
   Buffer.from(id, "hex").copy(p, 1, 0, 8);
-  Buffer.from(machine).copy(p, 9, 0, 5);
-  p.writeUInt16BE(checked, 14);
+  Buffer.from(machine).copy(p, 9, 0, MACHINE_BYTES);
+  p.writeUInt16BE(checked, 19);
   return p;
 }
 
@@ -145,12 +149,12 @@ export function makeProof({ id, machine, checked }) {
 export function makeRefusal({ id, machine, reason, nonce }) {
   const code = REASONS.indexOf(reason) + 1;
   if (!code) throw new Error(`not a reason: ${reason}`);
-  const p = Buffer.alloc(31);
+  const p = Buffer.alloc(36);
   p[0] = REFUSAL_VERSION;
   Buffer.from(id, "hex").copy(p, 1, 0, 8);
-  Buffer.from(machine).copy(p, 9, 0, 5);
-  p[14] = code;
-  Buffer.from(nonce).copy(p, 15, 0, 16);
+  Buffer.from(machine).copy(p, 9, 0, MACHINE_BYTES);
+  p[19] = code;
+  Buffer.from(nonce).copy(p, 20, 0, 16);
   return p;
 }
 

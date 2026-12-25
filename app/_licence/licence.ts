@@ -6,7 +6,8 @@ import serverAddress from "@/licence-server/address.json";
 // The licence, as the desktop app reports it (src-tauri/src/licence.rs checks the key and the server's proof; keys are made
 // by scripts/licence/; the activation server is licence-server/). One small store for the whole app: the gate
 // (LicenceGate.tsx) draws from it, and the exam editor asks it whether it may save a change (canEdit, used in useExam's
-// commit). Outside the desktop app (the browser, the dev server, the ads' recordings) there is no licence: all is open.
+// commit). The dev server in a browser (the team's work, the ads' recordings) has no licence: all is open. A built app
+// opened outside its desktop window (its pages taken out of the program) stays closed: OPEN_IN_BROWSER.
 //
 // Online: activating a key sends it with this computer's code to the server, which ties the key to this computer and
 // answers with a proof (kept by the desktop side). The app checks again quietly whenever it is online (at start, when the
@@ -22,7 +23,7 @@ export type LicenceState = "none" | "invalid" | "other-machine" | "active" | "gr
 
 export type LicenceStatus = {
   state: LicenceState;
-  /** this computer's code, "XXXX-XXXX" */
+  /** this computer's code, "XXXX-XXXX-XXXX-XXXX" */
   machine: string;
   name: string | null;
   /** days since 1970-01-01 (UTC) */
@@ -54,13 +55,17 @@ type Activation = { ok: boolean; error: string | null; status: LicenceStatus };
  *  server on your own domain must be added there). */
 export const LICENCE_SERVER = (process.env.NEXT_PUBLIC_LICENCE_SERVER || serverAddress.address).replace(/\/+$/, "");
 
-/** what the app may do: "open" (no licence needed: not the desktop app), "checking", "locked" (activation screen),
+/** Do the pages work in a plain browser, without a licence: the dev server only. NEXT_PUBLIC_OPEN_IN_BROWSER=1 at build time
+ *  makes a build that does (never for the installer: scripts/update/publish.mjs clears it). */
+const OPEN_IN_BROWSER = process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_OPEN_IN_BROWSER === "1";
+
+/** what the app may do: "open" (no licence needed: the dev server), "checking", "locked" (activation screen; nothing in a browser),
  *  "full" (active or in its grace), "read-only" (ended, or not checked online for too long: exams open, print and export;
  *  no edits, no Labs) */
 export type LicenceMode = "open" | "checking" | "locked" | "full" | "read-only";
 
-export function modeOf(status: LicenceStatus | null, desktop: boolean): LicenceMode {
-  if (!desktop) return "open";
+export function modeOf(status: LicenceStatus | null, desktop: boolean, openInBrowser = OPEN_IN_BROWSER): LicenceMode {
+  if (!desktop) return openInBrowser ? "open" : "locked";
   if (!status) return "checking";
   switch (status.state) {
     case "active":
@@ -214,7 +219,7 @@ function fakeStatus(state: LicenceState): LicenceStatus {
   const offlineLeft = state === "check-needed" ? -2 : daysLeft !== null ? Number(stored("nerdy.licence.fakeOffline") ?? 25) : null;
   return {
     state,
-    machine: "3AMR-0EYW",
+    machine: "3AMR-0EYW-4T8N-2VZC",
     name: named ? "Test teacher" : null,
     issued: named ? today - 100 : null,
     expires: daysLeft !== null ? today + daysLeft : null,

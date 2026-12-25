@@ -56,11 +56,11 @@ try {
   t.ok(csv.includes("0555 12 34 56") && csv.includes("31 Oran") && csv.includes("BaridiMob"), "the teacher's info is kept in keys-issued.csv");
 
   // the teacher activates
-  t.ok((await teacher(key1, "H15D-YA1E")).ok, "(the teacher activates on H15D-YA1E)");
+  t.ok((await teacher(key1, "H15D-YA1E-7K2M-9QXR")).ok, "(the teacher activates on H15D-YA1E-7K2M-9QXR)");
   await page.click("#refreshBtn");
-  await page.waitForFunction(() => document.querySelector("#rows tr.row td.state").textContent.includes("H15D-YA1E"));
-  t.ok(true, "Refresh shows Activated on H15D-YA1E");
-  t.ok((await teacher(key1, "3AMR-0EYW")).error === "other-machine", "(another computer is refused)");
+  await page.waitForFunction(() => document.querySelector("#rows tr.row td.state").textContent.includes("H15D-YA1E-7K2M-9QXR"));
+  t.ok(true, "Refresh shows Activated on H15D-YA1E-7K2M-9QXR");
+  t.ok((await teacher(key1, "3AMR-0EYW-4T8N-2VZC")).error === "other-machine", "(another computer is refused)");
 
   for (const q of ["0555", "oran", "pasteur", "physics", "h15d", "facebook"]) {
     await page.fill("#search", q);
@@ -92,20 +92,20 @@ try {
   await page.click("tr.more >> text=Free this key");
   await page.click("#confirmYes");
   await page.waitForFunction(() => document.querySelector("#rows tr.row td.state").textContent.includes("Freed"));
-  t.ok((await teacher(key1, "H15D-YA1E", true)).error === "freed", "Free: the old computer's check says freed");
-  t.ok((await teacher(key1, "3AMR-0EYW")).ok, "Free: the same key activates on the new computer");
+  t.ok((await teacher(key1, "H15D-YA1E-7K2M-9QXR", true)).error === "freed", "Free: the old computer's check says freed");
+  t.ok((await teacher(key1, "3AMR-0EYW-4T8N-2VZC")).ok, "Free: the same key activates on the new computer");
 
   await page.click("#refreshBtn");
-  await page.waitForFunction(() => document.querySelector("#rows tr.row td.state").textContent.includes("3AMR-0EYW"));
+  await page.waitForFunction(() => document.querySelector("#rows tr.row td.state").textContent.includes("3AMR-0EYW-4T8N-2VZC"));
   await openLine();
   await page.click("tr.more >> text=Block");
   await page.click("#confirmYes");
   await page.waitForFunction(() => document.querySelector("#rows tr.row td.state").textContent.includes("Blocked"));
-  t.ok((await teacher(key1, "3AMR-0EYW", true)).error === "blocked", "Block: the teacher's check is refused");
+  t.ok((await teacher(key1, "3AMR-0EYW-4T8N-2VZC", true)).error === "blocked", "Block: the teacher's check is refused");
   await openLine();
   await page.click("tr.more >> text=Unblock");
   await page.waitForFunction(() => document.querySelector("#rows tr.row td.state").textContent.includes("Activated"));
-  t.ok((await teacher(key1, "3AMR-0EYW", true)).ok, "Unblock: works again");
+  t.ok((await teacher(key1, "3AMR-0EYW-4T8N-2VZC", true)).ok, "Unblock: works again");
 
   await openLine();
   await page.click("tr.more >> text=Renew");
@@ -114,8 +114,8 @@ try {
   await page.click("#makeBtn");
   await page.waitForSelector("#result:not([hidden])");
   const key2 = await page.textContent("#resKey");
-  t.ok((await teacher(key2, "3AMR-0EYW")).ok, "the renewed key works on the same computer");
-  t.ok((await teacher(key2, "H15D-YA1E")).error === "other-machine", "the renewed key is refused elsewhere");
+  t.ok((await teacher(key2, "3AMR-0EYW-4T8N-2VZC")).ok, "the renewed key works on the same computer");
+  t.ok((await teacher(key2, "H15D-YA1E-7K2M-9QXR")).error === "other-machine", "the renewed key is refused elsewhere");
   await page.waitForFunction(() => document.querySelectorAll("#rows tr.row").length === 2);
   t.ok((await page.textContent("#rows")).includes("Renewed"), "the old line says Renewed");
 
@@ -133,7 +133,7 @@ try {
   await page.click("#makeBtn");
   await page.waitForSelector("#result:not([hidden])");
   const key3 = await page.textContent("#resKey");
-  t.ok((await teacher(key3, "BB11-CC22")).ok, "(the Bin Teacher activates on BB11-CC22)");
+  t.ok((await teacher(key3, "BB11-CC22-BB11-CC22")).ok, "(the Bin Teacher activates on BB11-CC22-BB11-CC22)");
   await settled();
   const deleteLine = async (name) => {
     await page.click("[data-tab=sold]");
@@ -150,8 +150,8 @@ try {
   };
   t.ok((await deleteLine("Bin Teacher")).includes("stops working"), "Delete asks first, saying the key stops working");
   t.ok(!(await page.textContent("#rows")).includes("Bin Teacher"), "deleted: gone from Teachers");
-  t.ok((await teacher(key3, "BB11-CC22", true)).error === "blocked", "deleted: the teacher's app is refused at its check");
-  t.ok((await teacher(key3, "BB11-CC22")).error === "blocked", "deleted: it cannot be activated again");
+  t.ok((await teacher(key3, "BB11-CC22-BB11-CC22", true)).error === "blocked", "deleted: the teacher's app is refused at its check");
+  t.ok((await teacher(key3, "BB11-CC22-BB11-CC22")).error === "blocked", "deleted: it cannot be activated again");
   await page.click("[data-tab=bin]");
   await page.waitForFunction(() => document.querySelector("#binRows")?.textContent.includes("Not working"));
   t.ok((await page.textContent("#binCount")) === "1" && (await page.textContent("#binRows")).includes("Bin Teacher"), "the Bin shows it: Not working");
@@ -159,7 +159,7 @@ try {
   await page.click("#binRows >> text=Restore");
   await page.waitForFunction(() => !document.querySelector("#binRows tr"));
   await settled();
-  t.ok((await teacher(key3, "BB11-CC22", true)).ok, "Restore: the key works again on the same computer");
+  t.ok((await teacher(key3, "BB11-CC22-BB11-CC22", true)).ok, "Restore: the key works again on the same computer");
   t.ok((await page.textContent("#rows")).includes("Bin Teacher"), "Restore: back in Teachers");
 
   await deleteLine("Bin Teacher");
@@ -171,14 +171,14 @@ try {
   await settled();
   const csvNow = readFileSync(join(folder, "keys-issued.csv"), "utf8");
   t.ok(!csvNow.includes("Bin Teacher") && !csvNow.includes("0770 99 88 77") && !csvNow.includes(key3), "Delete forever: nothing about the teacher is left in keys-issued.csv");
-  t.ok((await teacher(key3, "BB11-CC22", true)).error === "blocked", "Delete forever: the key stays refused");
+  t.ok((await teacher(key3, "BB11-CC22-BB11-CC22", true)).error === "blocked", "Delete forever: the key stays refused");
 
   // a renewed key is one key: Delete takes both its lines, the Bin shows it once
   await deleteLine("أحمد");
   t.ok(!(await page.textContent("#rows")).includes("أحمد"), "a renewed key: both lines leave Teachers");
   await page.click("[data-tab=bin]");
   await page.waitForFunction(() => document.querySelectorAll("#binRows tr").length === 1);
-  t.ok((await teacher(key2, "3AMR-0EYW", true)).error === "blocked", "a renewed key: deleted, its newest key is refused");
+  t.ok((await teacher(key2, "3AMR-0EYW-4T8N-2VZC", true)).error === "blocked", "a renewed key: deleted, its newest key is refused");
   await page.click("#emptyBin");
   await page.click("#confirmYes");
   await page.waitForFunction(() => !document.querySelector("#binRows tr") && !document.querySelector("#emptyBin").offsetParent);
@@ -207,24 +207,24 @@ try {
   t.ok(!(await page.textContent("#rows")).includes("Trial Teacher"), "it is not in Teachers");
   await page.click("[data-tab=tests]");
 
-  t.ok((await teacher(trial, "TT11-TT22")).ok, "(the test key activates on TT11-TT22: it works like any key)");
+  t.ok((await teacher(trial, "TT11-TT22-TT11-TT22")).ok, "(the test key activates on TT11-TT22-TT11-TT22: it works like any key)");
   await page.click("#refreshBtn");
-  await page.waitForFunction(() => document.querySelector("#rows tr.row td.state")?.textContent.includes("TT11-TT22"));
+  await page.waitForFunction(() => document.querySelector("#rows tr.row td.state")?.textContent.includes("TT11-TT22-TT11-TT22"));
   t.ok((await page.textContent("#chips")).includes("Activated1"), "Test keys: the chips count them (Activated 1)");
   await openLine();
   await page.click("tr.more >> text=Block");
   await page.click("#confirmYes");
   await page.waitForFunction(() => document.querySelector("#rows tr.row td.state").textContent.includes("Blocked"));
-  t.ok((await teacher(trial, "TT11-TT22", true)).error === "blocked", "Test keys: Block works");
+  t.ok((await teacher(trial, "TT11-TT22-TT11-TT22", true)).error === "blocked", "Test keys: Block works");
   await openLine();
   await page.click("tr.more >> text=Unblock");
   await page.waitForFunction(() => document.querySelector("#rows tr.row td.state").textContent.includes("Activated"));
-  t.ok((await teacher(trial, "TT11-TT22", true)).ok, "Test keys: Unblock works");
+  t.ok((await teacher(trial, "TT11-TT22-TT11-TT22", true)).ok, "Test keys: Unblock works");
   await openLine();
   await page.click("tr.more >> text=Free this key");
   await page.click("#confirmYes");
   await page.waitForFunction(() => document.querySelector("#rows tr.row td.state").textContent.includes("Freed"));
-  t.ok((await teacher(trial, "TT33-TT44")).ok, "Test keys: Free works (activates on another computer)");
+  t.ok((await teacher(trial, "TT33-TT44-TT33-TT44")).ok, "Test keys: Free works (activates on another computer)");
   await settled();
 
   await openLine();
@@ -232,7 +232,7 @@ try {
   t.ok(await page.isChecked("#test"), "renewing a test key keeps Test key ticked");
   await page.click("#makeBtn");
   await page.waitForSelector("#result:not([hidden])");
-  t.ok((await teacher(await page.textContent("#resKey"), "TT33-TT44")).ok, "Test keys: the renewal works on the same computer");
+  t.ok((await teacher(await page.textContent("#resKey"), "TT33-TT44-TT33-TT44")).ok, "Test keys: the renewal works on the same computer");
   await page.waitForFunction(() => document.querySelectorAll("#rows tr.row").length === 2);
   t.ok((await count("testCount")) === "2" && (await count("soldCount")) === teachersBefore, "the renewal is a test key too (2 lines)");
   await settled();
@@ -258,7 +258,7 @@ try {
   await page.click("#confirmYes");
   await page.waitForFunction(() => document.querySelector("#testCount").textContent === "");
   await settled();
-  t.ok((await teacher(trial, "TT33-TT44", true)).error === "blocked", "Test keys: Delete stops the key");
+  t.ok((await teacher(trial, "TT33-TT44-TT33-TT44", true)).error === "blocked", "Test keys: Delete stops the key");
   await page.click("[data-tab=bin]");
   t.ok((await page.textContent("#binRows")).includes("Trial Teacher") && (await page.textContent("#binRows .badge.test")) === "Test", "the Bin marks it as a test key");
   await page.click("#binRows >> text=Restore");

@@ -265,7 +265,7 @@ mod tests {
         let server = file["address"].as_str().unwrap().to_string();
         for round in ["first", "again"] {
             let start = std::time::Instant::now();
-            let answer = run(server_ask(server.clone(), serde_json::json!({"key": "NERDY-AAAA", "machine": "TEST-TEST"}))).unwrap();
+            let answer = run(server_ask(server.clone(), serde_json::json!({"key": "NERDY-AAAA", "machine": "TEST-TEST-TEST-TEST"}))).unwrap();
             println!("{round}: {answer} in {:?}, through {:?}", start.elapsed(), LAST_GOOD.lock().unwrap());
             assert_eq!(answer["error"], "format");
         }

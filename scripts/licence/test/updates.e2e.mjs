@@ -15,8 +15,8 @@ const base = server.url;
 const activate = (body) => post(base + "/v1/activate", body);
 const admin = (body) => post(base + "/v1/admin", S.adminRequest(keys.master, { by: "PC-TEST", ...body }));
 const key = (opts) => S.issueKey(keys.master, { name: "Teacher", record: false, ...opts });
-const A = "H15D-YA1E";
-const B = "3AMR-0EYW";
+const A = "H15D-YA1E-7K2M-9QXR";
+const B = "3AMR-0EYW-4T8N-2VZC";
 const SIG = Buffer.from("untrusted comment: signature from tauri secret key\n" + "x".repeat(120)).toString("base64");
 
 /** the GitHub build's upload */

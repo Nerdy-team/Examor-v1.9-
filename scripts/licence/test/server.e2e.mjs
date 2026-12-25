@@ -12,8 +12,8 @@ const base = server.url;
 const activate = (body) => post(base + "/v1/activate", body);
 const admin = (body) => post(base + "/v1/admin", S.adminRequest(keys.master, body));
 const key = (opts) => S.issueKey(keys.master, { name: "أحمد بن علي", record: false, ...opts });
-const A = "H15D-YA1E";
-const B = "3AMR-0EYW";
+const A = "H15D-YA1E-7K2M-9QXR";
+const B = "3AMR-0EYW-4T8N-2VZC";
 
 try {
   t.ok((await (await fetch(base + "/")).json()).ok, "answers at its address");
@@ -23,8 +23,8 @@ try {
   let r = await activate({ key: k1.key, machine: A });
   t.ok(r.ok, "activates a new key on computer A");
   const pb = Buffer.from(r.proof, "base64url");
-  t.ok(verify(null, pb.subarray(0, 16), keys.serverPublic, pb.subarray(16)), "the proof is signed by the server key");
-  t.ok(pb.subarray(0, 16).equals(F.makeProof({ id: k1.id, machine: F.decodeMachine(A), checked: F.dayOf(new Date()) })), "proof = key id + computer + today");
+  t.ok(verify(null, pb.subarray(0, 21), keys.serverPublic, pb.subarray(21)), "the proof is signed by the server key");
+  t.ok(pb.subarray(0, 21).equals(F.makeProof({ id: k1.id, machine: F.decodeMachine(A), checked: F.dayOf(new Date()) })), "proof = key id + computer + today");
   t.ok((await activate({ key: k1.key, machine: A })).ok, "activating again on A is fine");
   t.ok((await activate({ key: k1.key, machine: B })).error === "other-machine", "refused on computer B");
   t.ok((await activate({ key: k1.key, machine: A, check: true })).ok, "re-check from A");
@@ -62,6 +62,7 @@ try {
   t.ok((await activate({ key: other.key, machine: A })).error === "signature", "key from another key pair: signature");
   t.ok((await activate({ key: k1.key.slice(0, 40), machine: A })).error === "format", "cut key: format");
   t.ok((await activate({ key: k1.key, machine: "ABC" })).error === "bad-request", "bad computer code: bad-request");
+  t.ok((await activate({ key: k1.key, machine: "H15D-YA1E" })).error === "bad-request", "a short code (from before the launch): bad-request");
   t.ok((await activate({ key: key({ from: "2026-01-01", until: "2026-06-01" }).key, machine: A })).error === "expired", "ended key: expired");
   t.ok((await activate({ key: key({ from: "2026-01-01", until: F.dateOf(F.dayOf(new Date()) - 5) }).key, machine: A })).ok, "key in its grace days still activates");
 

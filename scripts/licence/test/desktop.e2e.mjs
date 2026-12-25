@@ -21,7 +21,7 @@ const EXE = join(REPO, "src-tauri/target/debug/app.exe");
 const F = await load("scripts/licence/format.mjs");
 const S = await load("scripts/licence/signer.mjs");
 const keys = throwawayKeys();
-const codeOf = (name) => F.encodeMachine(createHash("sha256").update("nerdy-machine-v1:" + `test-computer:${name}`.toLowerCase()).digest().subarray(0, 5));
+const codeOf = (name) => F.encodeMachine(createHash("sha256").update("nerdy-machine-v2:" + `test-computer:${name}`.toLowerCase()).digest().subarray(0, F.MACHINE_BYTES));
 const cleanData = () => {
   for (const d of [DATA, join(process.env.LOCALAPPDATA, IDENTITY)]) {
     try {
